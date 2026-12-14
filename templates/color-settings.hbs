@@ -1,0 +1,22 @@
+<section class="flexcol scrollable">
+  {{#each themes}}
+  <fieldset>
+    <legend>{{this.label}}</legend>
+    {{#each this.colors}}
+    <div class="form-group">
+      <label for="advanced-interface-color-{{this.key}}">{{this.label}}</label>
+      <div class="form-fields">
+        {{formInput this.field value=this.value name=this.key id=(concat "advanced-interface-color-" this.key)}}
+      </div>
+    </div>
+    {{/each}}
+  </fieldset>
+  {{/each}}
+  <div class="form-group">
+    <label for="advanced-interface-color-{{opacity.key}}">{{opacity.label}}</label>
+    <div class="form-fields">
+      {{formInput opacity.field value=opacity.value name=opacity.key id=(concat "advanced-interface-color-" opacity.key)}}
+    </div>
+    <p class="hint">{{opacity.hint}}</p>
+  </div>
+</section>
