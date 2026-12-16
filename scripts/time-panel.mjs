@@ -1,5 +1,5 @@
 import {decorateCalendarIcons} from "./interface-components.mjs";
-import {createButton, createIcon, localize, reportError, setDisclosureTooltip, targetApp} from "./helper.mjs";
+import {createButton, createIcon, localize, reportError, syncDisclosure, targetApp} from "./helper.mjs";
 
 const report = reportError("Time panel");
 
@@ -294,13 +294,10 @@ export function createTimePanel(UtilityPanel) {
       const grid = this.#calendar(doc);
       const toggle = button(doc, "angle-up", localize("Time.Calendar"), () => {
         this.#expanded = !this.#expanded;
-        toggle.setAttribute("aria-expanded", String(this.#expanded));
-        setDisclosureTooltip(toggle, this.#expanded);
-        grid.hidden = !this.#expanded;
+        syncDisclosure(toggle, grid, this.#expanded);
       });
       toggle.classList.add("advanced-interface-shutter");
-      toggle.setAttribute("aria-expanded", String(this.#expanded));
-      setDisclosureTooltip(toggle, this.#expanded);
+      syncDisclosure(toggle, grid, this.#expanded);
       controls.prepend(sundial);
       controls.append(set, toggle);
       controls.addEventListener("click", event => {
@@ -309,7 +306,6 @@ export function createTimePanel(UtilityPanel) {
         event.stopPropagation();
         toggle.click();
       });
-      grid.hidden = !this.#expanded;
       host.replaceChildren(controls, grid);
       decorateCalendarIcons(host);
       placeCalendar();

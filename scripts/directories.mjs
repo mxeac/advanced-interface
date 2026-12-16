@@ -1,7 +1,7 @@
 import {decorateCompendiumIcons, decorateDocumentIcons, decorateFolderIcons, decoratePlaceableRowIcons, decoratePlaceableSearchIcons} from "./interface-components.mjs";
 import {AdvancedSidebar} from "./sidebar.mjs";
 import {createNavigationToggle, selectNavigationToken} from "./actor-navigation.mjs";
-import {createButton, createIcon, isManagedSidebarTab, localize, reportError, setButtonTooltip, setDisclosureTooltip,
+import {createButton, createIcon, isManagedSidebarTab, localize, reportError, setButtonTooltip, syncDisclosure,
   sidebarDocuments} from "./helper.mjs";
 
 Hooks.on("renderCompendiumDirectory", (app, element) => {
@@ -79,9 +79,7 @@ function addPlaceableGroupShutters(app, element) {
     shutter.setAttribute("aria-controls", list.id);
     const sync = () => {
       const expanded = !collapsedPlaceableGroups.has(key);
-      shutter.setAttribute("aria-expanded", String(expanded));
-      setDisclosureTooltip(shutter, expanded);
-      list.hidden = !expanded;
+      syncDisclosure(shutter, list, expanded);
     };
     header.addEventListener("click", event => {
       event.preventDefault();

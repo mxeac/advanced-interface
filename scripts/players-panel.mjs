@@ -1,6 +1,6 @@
 import {decorateIconButtons} from "./interface-components.mjs";
 import {panelWidth} from "./sidebar.mjs";
-import {MODULE_ID, createButton, getPanelSetting, localize, reportError, setButtonTooltip, setDisclosureTooltip,
+import {MODULE_ID, createButton, getPanelSetting, localize, reportError, setButtonTooltip, syncDisclosure,
   setPanelSettings, targetApp} from "./helper.mjs";
 
 const report = reportError("Players panel");
@@ -530,9 +530,7 @@ function placePlayerHeadings(players) {
       shutter.setAttribute("aria-controls", id);
       const sync = () => {
         const expanded = playerGroupsExpanded[group];
-        shutter.setAttribute("aria-expanded", String(expanded));
-        setDisclosureTooltip(shutter, expanded);
-        list.hidden = !expanded;
+        syncDisclosure(shutter, list, expanded);
       };
       header.addEventListener("click", event => {
         event.preventDefault();

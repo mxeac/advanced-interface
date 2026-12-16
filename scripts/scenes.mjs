@@ -1,6 +1,6 @@
 import {decorateDocumentIcons, decorateIconButtons} from "./interface-components.mjs";
 import {cloneWithButtonActions, createButton, createIcon, getPanelSetting, localize, reportError,
-  setDisclosureTooltip, setPanelSettings, syncDirectoryVisibility} from "./helper.mjs";
+  setPanelSettings, syncDirectoryVisibility, syncDisclosure} from "./helper.mjs";
 
 let navigationExpanded = true;
 
@@ -39,20 +39,14 @@ function groupNavigationScenes(app, element) {
     label: label.textContent
   });
   shutter.setAttribute("aria-controls", list.id);
-  const sync = () => {
-    shutter.setAttribute("aria-expanded", String(navigationExpanded));
-    setDisclosureTooltip(shutter, navigationExpanded);
-    list.hidden = !navigationExpanded;
-  };
+  const sync = () => syncDisclosure(shutter, list, navigationExpanded);
   header.addEventListener("click", event => {
     event.preventDefault();
     event.stopPropagation();
     navigationExpanded = !navigationExpanded;
     for (const panel of group.ownerDocument.querySelectorAll(".advanced-interface-navigation-group")) {
       const panelShutter = panel.querySelector("button");
-      panelShutter.setAttribute("aria-expanded", String(navigationExpanded));
-      setDisclosureTooltip(panelShutter, navigationExpanded);
-      panel.querySelector(".advanced-interface-navigation-scenes").hidden = !navigationExpanded;
+      syncDisclosure(panelShutter, panel.querySelector(".advanced-interface-navigation-scenes"), navigationExpanded);
     }
   });
   header.append(label, shutter);

@@ -1,5 +1,5 @@
 import {MODULE_ID, cloneWithButtonActions, createButton, createIcon, reportError, setButtonTooltip, setDisclosureTooltip,
-  setVisibilityIcon, localize, sidebarDocuments} from "./helper.mjs";
+  setVisibilityIcon, localize, sidebarDocuments, syncDisclosure} from "./helper.mjs";
 
 const FLAG_KEY = "tokenNavigation";
 const navigationEnabled = token => token.getFlag(MODULE_ID, FLAG_KEY) === true;
@@ -229,9 +229,7 @@ function createNavigationGroup(app, directory, element) {
   const directoryHeader = container.querySelector(":scope > .directory-header");
   if ( directoryHeader ) directoryHeader.before(group);
   else directory.before(group);
-  shutter.setAttribute("aria-expanded", String(navigationExpanded[tab]));
-  setDisclosureTooltip(shutter, navigationExpanded[tab]);
-  list.hidden = !navigationExpanded[tab];
+  syncDisclosure(shutter, list, navigationExpanded[tab]);
 }
 
 export function onRenderNavigationDirectory(app, element) {

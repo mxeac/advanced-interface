@@ -113,6 +113,12 @@ export function setDisclosureTooltip(button, expanded) {
   button.dataset.tooltip = game.i18n.localize(`APPLICATION.ACTIONS.${expanded ? "Collapse" : "Expand"}`);
 }
 
+export function syncDisclosure(button, content, expanded) {
+  button.setAttribute("aria-expanded", String(expanded));
+  setDisclosureTooltip(button, expanded);
+  content.hidden = !expanded;
+}
+
 export function setVisibilityIcon(button, hidden) {
   button.classList.toggle("fa-eye", !hidden);
   button.classList.toggle("fa-eye-slash", hidden);

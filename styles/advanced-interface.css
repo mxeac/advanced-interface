@@ -1832,11 +1832,11 @@ body.detached .advanced-interface-matched-popout:has(> .advanced-interface-panel
 .advanced-interface-scene-user {
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   border: 1px solid;
   border-radius: 50%;
-  font-size: 12px;
+  font-size: var(--font-size-16);
 }
 
 .advanced-interface-scene-indicators > button {
@@ -1851,19 +1851,15 @@ body.detached .advanced-interface-matched-popout:has(> .advanced-interface-panel
 
 .advanced-interface-scene-users {
   position: absolute;
-  left: 0;
+  right: 0;
   bottom: 0;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 32px;
   grid-template-rows: 32px;
   place-items: center;
-  gap: 8px;
+  gap: 0;
   z-index: 1;
-}
-
-.advanced-interface-card-thumbnail > .advanced-interface-scene-users {
-  left: 64px;
 }
 
 .advanced-interface-scene-levels {
@@ -1920,8 +1916,12 @@ body.detached .advanced-interface-matched-popout:has(> .advanced-interface-panel
 }
 
 .advanced-interface-scene-level > .advanced-interface-scene-user {
-  flex: 0 0 20px;
-  margin-inline: 6px;
+  flex: 0 0 24px;
+  margin-inline: 4px;
+}
+
+.advanced-interface-scene-level > .advanced-interface-scene-user + .advanced-interface-scene-user {
+  margin-inline-start: -4px;
 }
 
 .advanced-interface-chat-style.compendium-sidebar .directory-item.entry.compendium {
@@ -5280,10 +5280,6 @@ body #context-menu.advanced-interface-card-actions .context-item > i {
 .advanced-interface-chat-style.scenes-sidebar .directory-item.entry.scene > :not(img.thumbnail, .advanced-interface-scene-users, .advanced-interface-card-header-background) {
   position: relative;
   z-index: 1;
-}
-
-.advanced-interface-chat-style.scenes-sidebar .advanced-interface-card-thumbnail > .advanced-interface-scene-users {
-  left: 0;
 }
 
 /* Disabled buttons stay hoverable so their tooltips can show. */
