@@ -778,6 +778,7 @@ body .advanced-interface-badged-button::before {
 
 /* Open tabs stretch across the row, so the pip stays pinned to the leader icon instead of the row's last action. */
 #sidebar.advanced-interface > #sidebar-tabs > menu > li > .notification-pip {
+  background: var(--advanced-interface-selected-color);
   left: 24px;
   right: auto;
   z-index: 2;
@@ -6023,8 +6024,5 @@ body :is(#sidebar.advanced-interface, .advanced-interface-matched-popout) .comba
 }
 
 #scene-controls-layers .advanced-interface-layer-pip {
-  position: absolute;
-  top: -1px;
-  right: -2px;
   pointer-events: none;
 }
