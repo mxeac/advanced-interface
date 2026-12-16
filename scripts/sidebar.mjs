@@ -98,6 +98,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
   #ignoreClickUntil = 0;
   #closingFades = new Map();
   #tabMoves = new Map();
+  #returningTabs = new Map();
   #controlTransitions = new WeakMap();
   #orientationAnimations = new WeakMap();
   #panelLayer = 0;
@@ -120,6 +121,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
     const animations = [];
     this.#cancelTabMoves();
     for (const tab of this.#closingFades.keys()) this.#cancelClosingFade(tab);
+    for (const tab of this.#returningTabs.keys()) this.#cancelReturningTab(tab);
     const fade = (from, to) => {
       const animation = sidebar.animate([{opacity: from}, {opacity: to}], {duration, fill: "forwards"});
       animations.push(animation);
@@ -234,6 +236,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
     this.#layoutObserver = undefined;
     this.#layoutMenu = undefined;
     for (const tab of this.#closingFades.keys()) this.#cancelClosingFade(tab);
+    for (const tab of this.#returningTabs.keys()) this.#cancelReturningTab(tab);
     this.#cancelTabMoves();
     return super._onClose(options);
   }
@@ -279,6 +282,48 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
     if (!animations) return;
     this.#closingFades.delete(tab);
     for (const animation of animations) animation.cancel();
+  }
+
+  #cancelReturningTab(tab) {
+    const state = this.#returningTabs.get(tab);
+    if (!state) return;
+    this.#returningTabs.delete(tab);
+    state.animation.cancel();
+    state.entry.inert = state.inert;
+  }
+
+  #holdReturningTab(tab) {
+    if (this.#resetPromise || this.element.ownerDocument.defaultView.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const entry = this.element.querySelector(`#sidebar-tabs [data-tab="${tab}"]`)?.closest("li");
+    if (!entry || entry.hidden) return;
+    this.#cancelReturningTab(tab);
+    const state = {
+      entry,
+      inert: entry.inert,
+      animation: entry.animate([{opacity: 0}, {opacity: 0}], {duration: 1, fill: "both"})
+    };
+    entry.inert = true;
+    this.#returningTabs.set(tab, state);
+    return state;
+  }
+
+  async #revealReturningTab(tab, state) {
+    while (this.#returningTabs.get(tab) === state) {
+      const moves = [...this.#tabMoves.values()].filter(animation => animation.playState === "running" || animation.pending);
+      if (!moves.length) break;
+      await Promise.allSettled(moves.map(animation => animation.finished));
+    }
+    if (this.#returningTabs.get(tab) !== state) return;
+    state.animation.cancel();
+    const opacity = getComputedStyle(state.entry).opacity;
+    state.animation = state.entry.animate([{opacity: 0}, {opacity}], {duration: 180, easing: "ease-out"});
+    try {
+      await state.animation.finished;
+    } catch (error) {
+      if (this.#returningTabs.get(tab) === state) throw error;
+    } finally {
+      if (this.#returningTabs.get(tab) === state) this.#cancelReturningTab(tab);
+    }
   }
 
   #cancelTabMoves() {
@@ -466,6 +511,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
     this.#cancelTabMoves();
     const wasOpen = this.#openTabs.has(tab);
     this.#cancelClosingFade(tab);
+    this.#cancelReturningTab(tab);
     this.#openTabs.add(tab);
     this.tabGroups.primary = tab;
     if (!this.expanded) this.expand();
@@ -489,6 +535,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
     this.#cancelClosingFade(tab);
     if (!this.#openTabs.has(tab)) return;
     const positions = this.#captureTabPositions();
+    const returning = this.#floatingTabs.has(tab) ? this.#holdReturningTab(tab) : undefined;
     this.#floatingTabs.delete(tab);
     this.#clearFloatingTab(tab);
     this.#openTabs.delete(tab);
@@ -499,6 +546,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
     this.#notifyTab(tab, false);
     if (!this.#openTabs.size) this.collapse();
     this.#animateTabPositions(positions);
+    if (returning) this.#revealReturningTab(tab, returning).catch(reportError("Returning sidebar tab"));
   }
 
   // Core only hides unavailable tabs on first render; this keeps a tab's button in step with later changes.
@@ -512,6 +560,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
       this.closeTab(tab);
     }
     entry.hidden = !available;
+    if (!available) this.#cancelReturningTab(tab);
     this.#syncPanels();
   }
 
@@ -809,6 +858,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
       navigation.addEventListener("dragstart", event => {
         const button = event.target.closest("button[draggable]");
         if (!button) return;
+        this.#cancelReturningTab(button.dataset.tab);
         this.#cancelTabMoves();
         this.#draggedEntry = button.closest("li");
         this.#dragLayout = {

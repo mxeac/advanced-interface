@@ -1,11 +1,6 @@
 import {decorateCalendarIcons} from "./interface-components.mjs";
 import {createButton, createIcon, localize, reportError, setDisclosureTooltip, targetApp} from "./helper.mjs";
 
-const INCREMENTS = [
-  ["1 min.", "minute", 1], ["10 min.", "minute", 10],
-  ["1 hr.", "hour", 1], ["8 hrs.", "hour", 8],
-  ["1 day", "day", 1], ["7 days", "day", 7]
-];
 const report = reportError("Time panel");
 
 function button(doc, icon, label, handler) {
@@ -248,7 +243,8 @@ export function createTimePanel(UtilityPanel) {
     #month;
     #year;
     #expanded = false;
-    #increment = 2;
+    #increments;
+    #increment;
     #closeIncrements;
 
     _canRender(options) {
@@ -271,7 +267,13 @@ export function createTimePanel(UtilityPanel) {
       const back = button(doc, "clock-rotate-left", localize("Time.Back"), () => this.#advance(-1));
       const forward = button(doc, "clock-rotate-left fa-flip-horizontal", localize("Time.Forward"), () => this.#advance(1));
       const increments = doc.createElement("select");
-      INCREMENTS.forEach(([label], index) => increments.add(new Option(label, index, false, index === this.#increment)));
+      this.#increments ??= [...dnd5e.applications.calendar.CalendarHUD.TIME_CONTROL_VALUES].reverse();
+      this.#increment ??= this.#increments.findIndex(increment => increment.default);
+      if (this.#increment < 0) throw new Error("Advanced Interface | The dnd5e calendar has no default time increment.");
+      this.#increments.forEach(({value, unit}, index) => {
+        const label = dnd5e.utils.formatTime(value, unit, {unitDisplay: "short"});
+        increments.add(new Option(label, index, false, index === this.#increment));
+      });
       increments.addEventListener("change", () => { this.#increment = Number(increments.value); });
       this.#closeIncrements?.();
       this.#closeIncrements = useDropdownMenu(increments);
@@ -301,6 +303,12 @@ export function createTimePanel(UtilityPanel) {
       setDisclosureTooltip(toggle, this.#expanded);
       controls.prepend(sundial);
       controls.append(set, toggle);
+      controls.addEventListener("click", event => {
+        if (event.target.closest("button, select, input, a, [role='button'], [data-action]")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        toggle.click();
+      });
       grid.hidden = !this.#expanded;
       host.replaceChildren(controls, grid);
       decorateCalendarIcons(host);
@@ -310,7 +318,7 @@ export function createTimePanel(UtilityPanel) {
 
     async #advance(direction) {
       if (!game.user.isGM) return;
-      const [, unit, value] = INCREMENTS[this.#increment];
+      const {unit, value} = this.#increments[this.#increment];
       await game.time.advance({[unit]: direction * value});
     }
 

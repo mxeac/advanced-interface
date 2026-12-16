@@ -28,6 +28,7 @@ Floating panels replace Show/Hide with Detach Window and Pin with Close.
 The controls fade through on floating and docking, unless reduced motion is enabled.
 Both return the tab button to its last dock position and close the floating panel;
 Detach Window also opens the panel in a separate browser window.
+The returning button fades in after neighboring dock buttons finish making room.
 
 Sidebar popouts use the same content presentation as their corresponding panels.
 The dock button can open a sidepanel even while its popout is open.
@@ -62,3 +63,8 @@ Automatic sizing preserves the panel's scroll position when folders expand or
 collapse and when its controls change the contents.
 Quick Navigation expand/collapse controls continue to target their current
 browser window after detaching or reattaching a panel.
+Clicking a Placeables group header or the calendar header toggles its contents,
+just like Quick Navigation, Online/Offline, playlist, volume, and folder headers.
+Expand/collapse icons do the same; other header controls retain their own actions.
+The Time panel uses dnd5e's calendar increments, default increment, and localized
+short labels.

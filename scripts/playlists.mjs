@@ -184,6 +184,10 @@ function updateVolumeIcon(slider, rawValue = slider.value) {
 const GLOBAL_VOLUMES = ["globalPlaylistVolume", "globalAmbientVolume", "globalInterfaceVolume"];
 const VOLUME_RESTORE_KEY = "advanced-interface.volumeRestore";
 
+export function isGlobalVolumeSetting(settingKey) {
+  return GLOBAL_VOLUMES.some(key => settingKey === `core.${key}`);
+}
+
 function allVolumesMuted() {
   return GLOBAL_VOLUMES.every(key => !(game.settings.get("core", key) > 0));
 }

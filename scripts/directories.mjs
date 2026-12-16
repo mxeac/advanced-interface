@@ -83,7 +83,7 @@ function addPlaceableGroupShutters(app, element) {
       setDisclosureTooltip(shutter, expanded);
       list.hidden = !expanded;
     };
-    shutter.addEventListener("click", event => {
+    header.addEventListener("click", event => {
       event.preventDefault();
       event.stopPropagation();
       if (collapsedPlaceableGroups.has(key)) collapsedPlaceableGroups.delete(key);

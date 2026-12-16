@@ -1,6 +1,6 @@
 import {decorateIconButtons} from "./interface-components.mjs";
 import {placePlayers, registerFloatingPlayersSetting} from "./players-panel.mjs";
-import {watchVolumeIcons} from "./playlists.mjs";
+import {isGlobalVolumeSetting, watchVolumeIcons} from "./playlists.mjs";
 import {createTimePanel, placeCalendar} from "./time-panel.mjs";
 import {reportError, targetApp} from "./helper.mjs";
 
@@ -99,7 +99,7 @@ Hooks.on("renderSceneControls", () => placeSceneControls());
 Hooks.on("renderPlaylistDirectory", () => placeVolumeControls());
 Hooks.on("ready", () => placeSceneControls());
 function onVolumeSettingChanged(key) {
-  if (["core.globalPlaylistVolume", "core.globalAmbientVolume", "core.globalInterfaceVolume"].includes(key)) {
+  if (isGlobalVolumeSetting(key)) {
     placeVolumeControls();
   }
 }
