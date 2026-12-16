@@ -81,7 +81,7 @@ export function registerUtilityPanels(Sidebar) {
     advancedVolume: {tooltip: "ADVANCED_INTERFACE.Volume.Title", icon: "fa-solid fa-volume-high"},
     advancedControls: {tooltip: "ADVANCED_INTERFACE.SceneControls.Title", icon: "fa-solid fa-grid-round"},
     advancedTime: {tooltip: "ADVANCED_INTERFACE.Time.Title", icon: "fa-solid fa-calendar-clock"},
-    advancedPlayers: {tooltip: "ADVANCED_INTERFACE.Players", icon: "fa-solid fa-users"}
+    advancedPlayers: {tooltip: "PLAYERS.Title", icon: "fa-solid fa-users"}
   };
 }
 

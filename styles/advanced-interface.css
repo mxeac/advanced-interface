@@ -10,6 +10,15 @@
   padding-right: var(--scroll-margin);
 }
 
+#advanced-interface-colors .advanced-interface-color-fields {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+#advanced-interface-colors .advanced-interface-color-fields > input[type="checkbox"] {
+  margin: 0;
+}
+
 .advanced-interface-card-toolbar {
   display: flex;
   align-items: center;
@@ -744,6 +753,29 @@ body .advanced-interface-badged-button::before {
   position: relative;
 }
 
+#sidebar.advanced-interface > #sidebar-tabs > menu > li.advanced-interface-tab-dragging {
+  opacity: 0 !important;
+}
+
+#sidebar.advanced-interface > #sidebar-tabs > menu > li.advanced-interface-floating,
+#sidebar.advanced-interface #sidebar-content > .sidebar-tab.advanced-interface-floating {
+  position: fixed !important;
+  top: var(--advanced-interface-float-offset-y, 0px);
+  right: auto !important;
+  bottom: auto !important;
+  left: 0 !important;
+  grid-area: auto !important;
+  translate: none !important;
+  transform: translate(var(--advanced-interface-float-x), var(--advanced-interface-float-y)) !important;
+  opacity: 1 !important;
+}
+
+.advanced-interface-drag-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+}
+
 /* Open tabs stretch across the row, so the pip stays pinned to the leader icon instead of the row's last action. */
 #sidebar.advanced-interface > #sidebar-tabs > menu > li > .notification-pip {
   left: 24px;
@@ -948,6 +980,26 @@ body .advanced-interface-badged-button::before {
 
 body.detached .sidebar-tab:not(:where(.compendium-directory)).advanced-interface-matched-popout {
   max-height: calc(100vh / var(--ui-scale, 1));
+}
+
+body.detached .advanced-interface-matched-popout:has(> .advanced-interface-panel-overflow) {
+  width: calc(var(--advanced-interface-popout-width) + var(--advanced-interface-detached-scrollbar-space)) !important;
+  min-width: calc(var(--advanced-interface-popout-width) + var(--advanced-interface-detached-scrollbar-space)) !important;
+  max-width: calc(var(--advanced-interface-popout-width) + var(--advanced-interface-detached-scrollbar-space)) !important;
+}
+
+body.detached .advanced-interface-matched-popout:has(> .advanced-interface-panel-overflow) > .window-header {
+  width: var(--advanced-interface-popout-width);
+}
+
+.advanced-interface-matched-popout[data-advanced-interface-popout-resizing],
+.advanced-interface-matched-popout[data-advanced-interface-popout-resizing] * {
+  scrollbar-width: none !important;
+}
+
+.advanced-interface-matched-popout[data-advanced-interface-popout-resizing]::-webkit-scrollbar,
+.advanced-interface-matched-popout[data-advanced-interface-popout-resizing] *::-webkit-scrollbar {
+  display: none !important;
 }
 
 /* Utility panels lack Foundry's flexcol class; without it their scroll region can't shrink to the panel height. */
@@ -1607,7 +1659,7 @@ body.detached .sidebar-tab:not(:where(.compendium-directory)).advanced-interface
   padding-inline-start: 0;
 }
 
-.advanced-interface-chat-style.directory .subdirectory > .directory-item.folder {
+.advanced-interface-chat-style.directory .subdirectory > :is(.directory-item.folder, .advanced-interface-scene-levels) {
   margin-inline-start: 8px;
 }
 
@@ -1816,7 +1868,7 @@ body.detached .sidebar-tab:not(:where(.compendium-directory)).advanced-interface
 
 .advanced-interface-scene-levels {
   list-style: none;
-  padding-inline-start: 40px;
+  padding-inline-start: 8px;
 }
 
 .advanced-interface-scene-levels:not(:last-child) {
@@ -1877,6 +1929,10 @@ body.detached .sidebar-tab:not(:where(.compendium-directory)).advanced-interface
   height: 64px;
   padding: 0;
   overflow: hidden;
+}
+
+.advanced-interface-chat-style.compendium-sidebar .directory-item.entry.compendium:not([hidden]) {
+  display: flex;
 }
 
 .advanced-interface-chat-style.journal-sidebar .directory-item.entry .entry-name {
@@ -1958,7 +2014,7 @@ body.detached .sidebar-tab:not(:where(.compendium-directory)).advanced-interface
 }
 
 .advanced-interface-chat-style.compendium-sidebar .compendium .compendium-name {
-  inset: 0 var(--advanced-interface-pack-status-width, 40px) auto 32px;
+  inset: 0 var(--advanced-interface-pack-status-width, 32px) auto 32px;
   height: 32px;
   padding: 0;
   gap: 8px;
@@ -2016,7 +2072,7 @@ body.detached .sidebar-tab:not(:where(.compendium-directory)).advanced-interface
   align-items: center;
   padding: 0;
   margin: 0;
-  gap: 8px;
+  gap: 0;
   z-index: 2;
 }
 
@@ -2462,7 +2518,7 @@ body.detached .sidebar-tab:not(:where(.compendium-directory)).advanced-interface
   display: none;
 }
 
-.playlists-sidebar.sidebar-popout > .window-content > .global-volume {
+:is(#sidebar *, .sidebar-popout).advanced-interface-chat-style.playlists-sidebar > .window-content > .global-volume {
   display: none;
 }
 
@@ -2792,6 +2848,10 @@ body.detached .sidebar-tab:not(:where(.compendium-directory)).advanced-interface
   gap: 4px;
   width: 100%;
   padding-inline: 0;
+}
+
+.chat-sidebar.advanced-interface-matched-popout {
+  font-size: var(--font-size-15);
 }
 
 #sidebar-content #chat {
@@ -5052,6 +5112,10 @@ body #context-menu.advanced-interface-card-actions .context-item > i {
   height: 32px;
 }
 
+:is(#sidebar *, .sidebar-popout).advanced-interface-chat-style.placeables-sidebar .placeable-entry .description > .label {
+  padding-inline-end: 8px;
+}
+
 :is(#sidebar *, .sidebar-popout).advanced-interface-chat-style.placeables-sidebar .placeable-entry > .controls {
   display: flex;
   flex: none;
@@ -5067,7 +5131,7 @@ body #context-menu.advanced-interface-card-actions .context-item > i {
   border: none;
 }
 
-:is(#sidebar *, .sidebar-popout).advanced-interface-chat-style.placeables-sidebar .placeable-entry :is(.advanced-interface-placeable-toggle, .advanced-interface-placeable-indicator) {
+:is(#sidebar *, .sidebar-popout).advanced-interface-chat-style.placeables-sidebar .placeable-entry :is(.advanced-interface-placeable-toggle, .advanced-interface-placeable-indicator, .advanced-interface-actor-navigation-toggle) {
   flex: 0 0 32px;
   width: 32px;
   height: 32px;
@@ -5109,7 +5173,7 @@ body #context-menu.advanced-interface-card-actions .context-item > i {
   text-align: center;
 }
 
-/* Drawing author bars and wall type bars are information control bars. */
+/* Placeable group headers are information control bars. */
 :is(#sidebar *, .sidebar-popout).advanced-interface-chat-style.placeables-sidebar .group-header.advanced-interface-placeable-bar,
 :is(#sidebar *, .sidebar-popout).advanced-interface-chat-style.placeables-sidebar .placeable-group[data-author-id] > .group-header.advanced-interface-placeable-bar {
   --advanced-interface-placeable-color: var(--advanced-interface-text-color);
@@ -5794,7 +5858,7 @@ body :is(#sidebar.advanced-interface, .advanced-interface-matched-popout) .comba
 }
 
 .advanced-interface-chat-style:is(.actors-sidebar, .items-sidebar) .directory-item.entry.document:has(> .advanced-interface-actor-navigation-toggle) > .entry-name {
-  padding-inline-end: 40px;
+  margin-inline-end: 32px;
 }
 
 .actors-sidebar .directory-item.entry.actor:has(> .advanced-interface-actor-navigation-toggle)
@@ -5810,7 +5874,29 @@ body :is(#sidebar.advanced-interface, .advanced-interface-matched-popout) .comba
 
 .actors-sidebar.advanced-interface-chat-style .directory-item.entry.actor:has(> .advanced-interface-primary-party-button):has(> .advanced-interface-actor-navigation-toggle)
   > .entry-name {
-  padding-inline-end: 72px;
+  margin-inline-end: 64px;
+}
+
+:is(.actors-sidebar, .items-sidebar) .advanced-interface-actor-navigation-entry > .advanced-interface-actor-visibility-toggle {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 32px;
+  z-index: 2;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+}
+
+.actors-sidebar.advanced-interface-chat-style .directory-item.entry.actor.advanced-interface-actor-navigation-entry:has(> .advanced-interface-actor-visibility-toggle) > .entry-name {
+  margin-inline-end: 64px;
+}
+
+.actors-sidebar .advanced-interface-actor-navigation-entry:has(> .advanced-interface-actor-visibility-toggle) > .advanced-interface-primary-party-button {
+  inset-inline-end: 64px;
+}
+
+.actors-sidebar.advanced-interface-chat-style .directory-item.entry.actor.advanced-interface-actor-navigation-entry:has(> .advanced-interface-actor-visibility-toggle):has(> .advanced-interface-primary-party-button) > .entry-name {
+  margin-inline-end: 96px;
 }
 
 :is(.actors-sidebar, .items-sidebar) .directory-item.entry.document > .advanced-interface-actor-navigation-toggle {

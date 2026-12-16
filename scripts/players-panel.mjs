@@ -1,6 +1,7 @@
 import {decorateIconButtons} from "./interface-components.mjs";
 import {panelWidth} from "./sidebar.mjs";
-import {MODULE_ID, createButton, getPanelSetting, localize, reportError, setButtonLabel, setPanelSettings, targetApp} from "./helper.mjs";
+import {MODULE_ID, createButton, getPanelSetting, localize, reportError, setButtonTooltip, setDisclosureTooltip,
+  setPanelSettings, targetApp} from "./helper.mjs";
 
 const report = reportError("Players panel");
 
@@ -99,7 +100,7 @@ function syncPlayerAVIcons(row) {
     button.disabled = !action;
     if (action) button.dataset.avAction = action;
     else delete button.dataset.avAction;
-    setButtonLabel(button, label);
+    setButtonTooltip(button, label);
   }
 }
 
@@ -502,7 +503,8 @@ function updateAVControls(bar = avControls) {
     button.disabled = !usable[action];
     if (action === "configure") button.removeAttribute("aria-pressed");
     else button.setAttribute("aria-pressed", String(!icon.endsWith("-slash")));
-    button.setAttribute("aria-label", localize(`PlayerAV.${key}`));
+    button.removeAttribute("aria-label");
+    button.dataset.tooltip = localize(`PlayerAV.${key}`);
   }
   decorateIconButtons(bar);
 }
@@ -529,6 +531,7 @@ function placePlayerHeadings(players) {
       const sync = () => {
         const expanded = playerGroupsExpanded[group];
         shutter.setAttribute("aria-expanded", String(expanded));
+        setDisclosureTooltip(shutter, expanded);
         list.hidden = !expanded;
       };
       header.addEventListener("click", event => {

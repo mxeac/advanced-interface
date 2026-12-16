@@ -1,4 +1,4 @@
-import {MODULE_ID, getInterfaceTheme, themeColorKey} from "./helper.mjs";
+import {MODULE_ID, getConfiguredColor, getInterfaceTheme} from "./helper.mjs";
 
 const outlines = new WeakMap();
 const visibleTokenOverlays = new Set();
@@ -6,6 +6,11 @@ const HIGHLIGHT_THICKNESS = 4;
 const BAR_WIDTH = 12;
 const BAR_GAP = 2;
 const BAR_KEYS = ["bar1", "bar2"];
+const EFFECT_COLUMNS = 9;
+const EFFECT_SIZE = 20;
+const EFFECT_OUTLINE = 2;
+// Matches the six-control token HUD row.
+const HUD_ROW_WIDTH = 6 * 32 + 5 * 4;
 let selectionRingTicker = null;
 
 // document.bar1/bar2 are derived once and stay empty if the actor data wasn't ready then, so resolve them live.
@@ -27,11 +32,51 @@ function getHUDUnit() {
   return game.settings.get(MODULE_ID, "fixedHUDSize") ? Math.max(scale, 1 / canvas.stage.scale.x) : scale;
 }
 
+function getStatusEffects(token) {
+  const effects = token.effects;
+  return effects?.children.filter(effect => effect !== effects.bg && effect !== effects.overlay) ?? [];
+}
+
+function getEffectPositions(token, count) {
+  if ( !count ) return [];
+  const {width: tokenWidth, height} = token.document.getSize();
+  const center = token.document.getCenterPoint({x: 0, y: 0});
+  const scale = canvas.dimensions.uiScale;
+  const size = EFFECT_SIZE * scale;
+  const hud = canvas.tokens?.hud;
+  const rows = hud?.object === token && hud.element?.isConnected
+    ? hud.element.querySelector(".advanced-interface-hud-rows") : null;
+  const hudWidth = rows?.getBoundingClientRect().width / canvas.stage.scale.x || HUD_ROW_WIDTH * scale;
+  const outline = EFFECT_OUTLINE * scale;
+  const gap = Math.max(0, (hudWidth - EFFECT_COLUMNS * size - 2 * outline) / (EFFECT_COLUMNS - 1));
+  const step = size + gap;
+  // Allow for subpixel rounding at exact fits.
+  const capacity = Math.max(EFFECT_COLUMNS,
+    Math.floor((Math.max(tokenWidth, hudWidth) - 2 * outline + gap) / step + 1e-6));
+  const columns = Math.min(capacity, count);
+  const left = center.x - (columns * size + (columns - 1) * gap) / 2;
+  const top = center.y - height / 2;
+  return Array.from({length: count}, (_, index) => ({
+    x: left + (index % capacity) * step + size / 2,
+    y: top + Math.floor(index / capacity) * step + size / 2
+  }));
+}
+
 export function getTokenBarMetrics(token) {
   const {width, height} = token.document.getSize();
   const outerRadius = getHighlightRadius(width, height);
-  // Side-mounted bars leave the HUD directly below the ring.
-  return {hudOffset: (outerRadius - height / 2) / getHUDUnit()};
+  const center = token.document.getCenterPoint({x: 0, y: 0});
+  const positions = getEffectPositions(token, getStatusEffects(token).length);
+  const bottom = positions.reduce((value, position) => Math.max(value,
+    position.y + (EFFECT_SIZE / 2 + EFFECT_OUTLINE) * canvas.dimensions.uiScale), center.y + outerRadius);
+  return {hudOffset: (bottom - height) / getHUDUnit()};
+}
+
+export function syncTokenHUDPosition(token) {
+  const hud = canvas.tokens?.hud;
+  if ( !token || hud?.object !== token || !hud.element?.isConnected ) return;
+  const {hudOffset} = getTokenBarMetrics(token);
+  hud.element.style.setProperty("--advanced-interface-hud-rows-top", `calc(100% + ${hudOffset + 4}px)`);
 }
 
 export function getTokenBarColor(token, index, data) {
@@ -102,6 +147,7 @@ function syncVisibleTokenOverlays() {
       if (overlay.position.x !== x || overlay.position.y !== y) overlay.position.set(x, y);
     }
     token._syncBarsPosition();
+    token._syncEffectsPosition();
   }
 }
 
@@ -140,11 +186,35 @@ export function registerTokenEffects() {
 
     _refreshNameplate() {
       super._refreshNameplate();
+      this._positionStatusLabels();
+    }
+
+    _refreshTooltip() {
+      super._refreshTooltip();
+      this._positionStatusLabels();
+    }
+
+    _positionStatusLabels() {
       const {width, height} = this.document.getSize();
       const scale = canvas.dimensions.uiScale;
-      const ringTop = height / 2 - getHighlightRadius(width, height);
+      const center = this.document.getCenterPoint({x: 0, y: 0});
+      const ringTop = center.y - getHighlightRadius(width, height);
+      const positions = getEffectPositions(this, getStatusEffects(this).length);
+      const top = positions.reduce((value, position) =>
+        Math.min(value, position.y - (EFFECT_SIZE / 2 + EFFECT_OUTLINE) * scale), ringTop);
+      if ( positions.length ) {
+        this.tooltip.position.set(center.x, top - 2 * scale);
+      }
+      else {
+        const offset = CONFIG.Canvas.objectBorderThickness * 0.75 * scale;
+        this.tooltip.position.set(width / 2, -offset);
+      }
+      this.levelIndicator.position.set(this.tooltip.x,
+        this.tooltip.y - (this.tooltip.text ? this.tooltip.height : 0));
+      const labelTop = positions.length
+        ? this.levelIndicator.y - (this.levelIndicator.visible ? this.levelIndicator.height : 0) : ringTop;
       this.nameplate.anchor.set(0.5, 1);
-      this.nameplate.position.set(width / 2, ringTop - 2 * scale);
+      this.nameplate.position.set(center.x, labelTop - 2 * scale);
     }
 
     _refreshBorder() {
@@ -197,6 +267,7 @@ export function registerTokenEffects() {
         overlay.position.set(overlayX, overlayY);
       }
       this._syncBarsPosition();
+      this._syncEffectsPosition();
 
       const elevation = this.mesh.elevation ?? this.document.elevation ?? 0;
       const sortLayer = this.mesh.sortLayer ?? primary.constructor.SORT_LAYERS.TOKENS;
@@ -224,7 +295,8 @@ export function registerTokenEffects() {
       const visible = !!this._selectionRingVisible;
       if (ring.visible !== visible) ring.visible = visible;
       if (overlay.visible !== visible) overlay.visible = visible;
-      if (visible || this.bars?.visible) visibleTokenOverlays.add(this);
+      const effectsVisible = this.effects?.visible && this.effects.children.some(effect => effect !== this.effects.bg);
+      if (visible || this.bars?.visible || effectsVisible) visibleTokenOverlays.add(this);
       else visibleTokenOverlays.delete(this);
       if (ring.eventMode !== "none") ring.eventMode = "none";
     }
@@ -236,6 +308,14 @@ export function registerTokenEffects() {
       const x = this.mesh.position.x - this.x - width / 2;
       const y = this.mesh.position.y - this.y - height / 2;
       if (this.bars.position.x !== x || this.bars.position.y !== y) this.bars.position.set(x, y);
+    }
+
+    _syncEffectsPosition() {
+      if (!this.effects || !this.mesh) return;
+      const center = this.document.getCenterPoint({x: 0, y: 0});
+      const x = this.mesh.position.x - this.x - center.x;
+      const y = this.mesh.position.y - this.y - center.y;
+      if (this.effects.position.x !== x || this.effects.position.y !== y) this.effects.position.set(x, y);
     }
 
     drawBars() {
@@ -284,6 +364,7 @@ export function registerTokenEffects() {
     _refreshVisibility() {
       super._refreshVisibility();
       this._refreshBarsVisibility();
+      this._positionStatusLabels();
     }
 
     _refreshState() {
@@ -294,7 +375,7 @@ export function registerTokenEffects() {
       this._selectionRingVisible = this.border.visible;
       this.border.visible = false;
       const colorKey = this.hover || !this.controlled ? "tokenRingHoverColor" : "tokenRingActiveColor";
-      this.border.tint = Number(game.settings.get(MODULE_ID, themeColorKey(colorKey, getInterfaceTheme())));
+      this.border.tint = Number(getConfiguredColor(colorKey, getInterfaceTheme()));
       this.zIndex = this.isPreview ? 3 : this.hover ? 2 : this.controlled ? 1 : 0;
       this.mesh.zIndex = this.zIndex;
       this.effects.alpha = this.document.alpha;
@@ -326,14 +407,22 @@ export function registerTokenEffects() {
       this.effects.alpha = this.document.alpha;
       const bg = this.effects.bg.clear();
       const s = canvas.dimensions.uiScale;
-      for ( const effect of this.effects.children ) {
-        if ( effect === bg || effect === this.effects.overlay ) continue;
+      const outline = EFFECT_OUTLINE * s;
+      const outlinedSize = (EFFECT_SIZE + 2 * EFFECT_OUTLINE) * s;
+      const effects = getStatusEffects(this);
+      const positions = getEffectPositions(this, effects.length);
+      for ( const [index, effect] of effects.entries() ) {
+        effect.position.set(positions[index].x - EFFECT_SIZE * s / 2,
+          positions[index].y - EFFECT_SIZE * s / 2);
         const texture = getEffectOutline(effect.texture);
-        const matrix = new PIXI.Matrix().scale(24 * s / texture.width, 24 * s / texture.height)
-          .translate(effect.x - 2 * s, effect.y - 2 * s);
+        const matrix = new PIXI.Matrix().scale(outlinedSize / texture.width, outlinedSize / texture.height)
+          .translate(effect.x - outline, effect.y - outline);
         bg.beginTextureFill({ texture, matrix, alpha: 0.4 })
-          .drawRect(effect.x - 2 * s, effect.y - 2 * s, 24 * s, 24 * s).endFill();
+          .drawRect(effect.x - outline, effect.y - outline, outlinedSize, outlinedSize).endFill();
       }
+      this._syncSelectionRing();
+      this._refreshNameplate();
+      syncTokenHUDPosition(this);
     }
   };
 }

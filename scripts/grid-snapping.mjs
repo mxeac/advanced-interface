@@ -106,7 +106,6 @@ export function registerGridSnapping() {
     button.className = "ui-control icon fa-solid fa-border-inner";
     button.dataset.gridSnap = "true";
     button.dataset.tooltip = localize("Controls.SnapToGrid");
-    button.setAttribute("aria-label", button.dataset.tooltip);
     button.setAttribute("aria-pressed", String(isGridSnapEnabled()));
     button.addEventListener("click", event => {
       event.preventDefault();

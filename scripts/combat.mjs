@@ -1,5 +1,5 @@
 import {decorateLeadingIcons} from "./interface-components.mjs";
-import {createButton, createIcon, localize, setButtonLabel} from "./helper.mjs";
+import {createButton, createIcon, localize, setButtonTooltip, setVisibilityIcon} from "./helper.mjs";
 
 // Combat Encounters: an encounter navigation bar, then (with an encounter) a separate encounter information bar.
 const BUTTON_SIZE = 32;
@@ -28,7 +28,7 @@ function iconButton(doc, {action, icon, label, combatId, disabled = false, text,
   button.className = `inline-control ${text === undefined ? `icon fa-solid ${icon}` : ""} ${className}`.trim();
   if (action) button.dataset.action = action;
   if (combatId) button.dataset.combatId = combatId;
-  if (label) setButtonLabel(button, label);
+  if (label) setButtonTooltip(button, label);
   if (text !== undefined) button.textContent = text;
   button.disabled = disabled;
   return button;
@@ -101,8 +101,8 @@ function cloneTurnControls(element, controls) {
         ?? [...(icon?.classList ?? [])].find(name => name.startsWith("fa-") && name !== "fa-solid");
       button.replaceChildren();
       button.className = `inline-control combat-control icon fa-solid ${glyph ?? "fa-swords"} advanced-interface-combat-clone`;
-      button.ariaLabel = label;
-      button.dataset.tooltip = "";
+      button.removeAttribute("aria-label");
+      button.dataset.tooltip = label;
     }
     const turnIcon = {
       previousRound: "fa-backward-fast", previousTurn: "fa-backward-step",
@@ -133,7 +133,6 @@ function buildEncounterName(app, controls) {
   input.name = "advancedInterfaceEncounterName";
   input.value = combat.name ?? "";
   input.placeholder = `${localize("Encounter")} ${app.combats.indexOf(combat) + 1}`;
-  input.ariaLabel = game.i18n.localize("Name");
   input.disabled = !combat.canUserModify(game.user, "update");
   input.addEventListener("keydown", event => {
     if (event.key === "Enter") input.blur();
@@ -161,8 +160,11 @@ function arrangeCombatants(app, element) {
     const combatant = app.viewed?.combatants.get(card.dataset.combatantId);
     if (!combatant) continue;
     const visibility = card.querySelector('[data-action="toggleHidden"]');
-    if (visibility) setButtonLabel(visibility, localize(combatant.hidden
-      ? "Combatant.ShowInTracker" : "Combatant.HideInTracker"));
+    if (visibility) {
+      setButtonTooltip(visibility, localize(combatant.hidden
+        ? "Combatant.ShowInTracker" : "Combatant.HideInTracker"));
+      setVisibilityIcon(visibility, combatant.hidden);
+    }
     if (card.querySelector(".advanced-interface-combatant-actions")) continue;
     const doc = card.ownerDocument;
     const row = doc.createElement("div");
@@ -193,7 +195,7 @@ function arrangeCombatants(app, element) {
         button.className = "inline-control combatant-control icon fa-solid fa-dice-d20";
         button.removeAttribute("style");
         button.replaceChildren();
-        setButtonLabel(button, game.i18n.localize(combatant.initiative == null ? "COMBAT.InitiativeRoll" : "COMBATANT.ACTIONS.Reroll"));
+        setButtonTooltip(button, game.i18n.localize(combatant.initiative == null ? "COMBAT.InitiativeRoll" : "COMBATANT.ACTIONS.Reroll"));
         initiativeControls.append(button);
       }
       if (combatant.initiative != null) initiativeControls.append(initiative);
@@ -264,7 +266,7 @@ function arrangeCombatBar(app, element) {
   const left = controls.querySelector(".control-buttons.left");
   const menu = controls.querySelector(".encounter-context-menu");
   if (menu && left && left.firstElementChild !== menu) {
-    menu.ariaLabel ||= localize("Cards.Menu");
+    menu.removeAttribute("aria-label");
     menu.dataset.tooltip = "";
     left.prepend(menu);
   }

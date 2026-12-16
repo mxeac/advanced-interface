@@ -190,7 +190,7 @@ export function registerCardTools() {
     const section = element.querySelector('.tab[data-tab="basic"], .tab[data-tab="basics"]') ?? element.querySelector(".window-content");
     if (!section) return;
     const select = stackSelect(`flags.${MODULE_ID}.canvasPile`, game.cards.filter(stack => stack.type === "pile"), app.document.getFlag(MODULE_ID, "canvasPile"));
-    const none = new Option(localize("PlayingCards.None"), "", !app.document.getFlag(MODULE_ID, "canvasPile"), !app.document.getFlag(MODULE_ID, "canvasPile"));
+    const none = new Option(game.i18n.localize("COMMON.None"), "", !app.document.getFlag(MODULE_ID, "canvasPile"), !app.document.getFlag(MODULE_ID, "canvasPile"));
     select.prepend(none);
     select.className = "advanced-interface-canvas-pile";
     field(section, "CanvasPile", select);

@@ -3,6 +3,34 @@ import {createButton, isManagedSidebarTab, localize, reportError, sidebarDocumen
 let decoratedButtons = new WeakMap();
 const BUTTON_ICON = ":scope > i, :scope > .fa-solid, :scope > .fa-regular, :scope > .fa-brands";
 export const ICON_BUTTONS = "button, a.button, .context-item";
+const NAME_LABELS = [
+  ".directory-item .entry-name", ".folder-header .folder-name", ".placeable-entry .description > .label",
+  ".group-header > .label", ".combatant-name", ".playlist-name", ".sound-name", ".player-name",
+  ".compendium-name strong", ".compendium-footer .source", ".advanced-interface-scene-level > .ellipsis"
+].join(", ");
+const tooltipPanels = new WeakSet();
+const generatedTooltips = new WeakMap();
+
+function enableTruncatedNameTooltips(app, element) {
+  if (!isManagedSidebarTab(app) || tooltipPanels.has(element)) return;
+  tooltipPanels.add(element);
+  element.addEventListener("pointerover", event => {
+    const label = event.target.closest(NAME_LABELS);
+    if (!label || !element.contains(label) || generatedTooltips.has(label)
+      || event.target.closest("[data-tooltip], [data-tooltip-text], [data-tooltip-html], [title]")) return;
+    const style = label.ownerDocument.defaultView.getComputedStyle(label);
+    const text = label.textContent.trim();
+    if (!text || style.textOverflow !== "ellipsis" || label.scrollWidth <= label.clientWidth) return;
+    generatedTooltips.set(label, text);
+    label.dataset.tooltipText = text;
+  }, {capture: true, passive: true});
+  element.addEventListener("pointerout", event => {
+    const label = event.target.closest(NAME_LABELS);
+    if (!label || !generatedTooltips.has(label) || label.contains(event.relatedTarget)) return;
+    if (label.dataset.tooltipText === generatedTooltips.get(label)) delete label.dataset.tooltipText;
+    generatedTooltips.delete(label);
+  }, {capture: true, passive: true});
+}
 
 function nativePanelContent(element) {
   if (element.closest(".chat-message > .message-content")) return true;
@@ -179,6 +207,7 @@ function syncPartyButton(closing) {
 }
 
 export function registerInterfaceComponents() {
+  Hooks.on("renderAbstractSidebarTab", enableTruncatedNameTooltips);
   Hooks.once("ready", () => {
     const setAnchor = game.tooltip._setAnchor;
     // Tooltips open below their element, flipping above when there is no room below.

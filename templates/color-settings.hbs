@@ -2,11 +2,15 @@
   {{#each themes}}
   <fieldset>
     <legend>{{this.label}}</legend>
+    <p class="hint" id="{{this.hintId}}">{{{this.hint}}}</p>
     {{#each this.colors}}
     <div class="form-group">
       <label for="advanced-interface-color-{{this.key}}">{{this.label}}</label>
-      <div class="form-fields">
+      <div class="form-fields advanced-interface-color-fields">
         {{formInput this.field value=this.value name=this.key id=(concat "advanced-interface-color-" this.key)}}
+        <input type="checkbox" name="{{this.playerColorKey}}" {{checked this.usePlayerColor}}
+               aria-describedby="{{../hintId}}"
+               data-tooltip="{{this.playerColorLabel}}">
       </div>
     </div>
     {{/each}}

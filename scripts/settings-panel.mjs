@@ -1,4 +1,4 @@
-import {createButton, createIcon, localize, reportError, setButtonLabel} from "./helper.mjs";
+import {createButton, createIcon, localize, reportError, setButtonTooltip} from "./helper.mjs";
 import {decorateLeadingIcons} from "./interface-components.mjs";
 
 // Settings panel: a compact toolbar, native action sections and merged system information.
@@ -10,7 +10,6 @@ Hooks.on("renderSettings", (app, element) => {
     if (!content) throw new Error("Advanced Interface | Cannot locate Settings content.");
     toolbar = element.ownerDocument.createElement("nav");
     toolbar.className = "advanced-interface-settings-toolbar";
-    toolbar.setAttribute("aria-label", game.i18n.localize("SIDEBAR.TabSettings"));
     content.prepend(toolbar);
   }
   const settings = element.querySelector("section.settings");
@@ -118,7 +117,7 @@ Hooks.on("renderSettings", (app, element) => {
     const icon = button.querySelector("i");
     if (!icon) throw new Error("Advanced Interface | Settings button is missing its icon.");
     const label = button.textContent.trim();
-    setButtonLabel(button, label);
+    setButtonTooltip(button, label);
     button.dataset.tooltipDirection = "DOWN";
     button.classList.add("advanced-interface-settings-button");
     for (const node of Array.from(button.childNodes)) {
@@ -140,11 +139,6 @@ Hooks.on("renderSettings", (app, element) => {
 });
 
 let detached;
-
-/** The main menu once it has left menu mode; it stands in for the Settings popout. */
-export function detachedSettingsMenu() {
-  return detached?.rendered ? detached : undefined;
-}
 
 // Escape opens Settings as a modal main menu; dragging its header turns it into an ordinary popout.
 export function registerSettingsMenu() {

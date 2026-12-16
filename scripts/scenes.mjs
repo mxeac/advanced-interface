@@ -1,6 +1,6 @@
 import {decorateDocumentIcons, decorateIconButtons} from "./interface-components.mjs";
-import {MODULE_ID, cloneWithButtonActions, createButton, createIcon, getPanelSetting, localize, reportError,
-  setPanelSettings, syncDirectoryVisibility} from "./helper.mjs";
+import {cloneWithButtonActions, createButton, createIcon, getPanelSetting, localize, reportError,
+  setDisclosureTooltip, setPanelSettings, syncDirectoryVisibility} from "./helper.mjs";
 
 let navigationExpanded = true;
 
@@ -41,14 +41,17 @@ function groupNavigationScenes(app, element) {
   shutter.setAttribute("aria-controls", list.id);
   const sync = () => {
     shutter.setAttribute("aria-expanded", String(navigationExpanded));
+    setDisclosureTooltip(shutter, navigationExpanded);
     list.hidden = !navigationExpanded;
   };
   header.addEventListener("click", event => {
     event.preventDefault();
     event.stopPropagation();
     navigationExpanded = !navigationExpanded;
-    for (const panel of doc.querySelectorAll(".advanced-interface-navigation-group")) {
-      panel.querySelector("button").setAttribute("aria-expanded", String(navigationExpanded));
+    for (const panel of group.ownerDocument.querySelectorAll(".advanced-interface-navigation-group")) {
+      const panelShutter = panel.querySelector("button");
+      panelShutter.setAttribute("aria-expanded", String(navigationExpanded));
+      setDisclosureTooltip(panelShutter, navigationExpanded);
       panel.querySelector(".advanced-interface-navigation-scenes").hidden = !navigationExpanded;
     }
   });
@@ -90,7 +93,6 @@ function sceneUserPip(doc, user) {
   pip.style.backgroundColor = user.color.multiply(0.5).css;
   pip.style.borderColor = user.color.css;
   pip.dataset.tooltip = user.name;
-  pip.setAttribute("aria-label", user.name);
   return pip;
 }
 

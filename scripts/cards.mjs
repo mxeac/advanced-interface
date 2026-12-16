@@ -17,7 +17,7 @@ export async function choosePlayerHand(user = game.user) {
   label.textContent = localize("PlayingCards.PlayerHand");
   const select = document.createElement("select");
   select.name = "hand";
-  select.append(new Option(localize("PlayingCards.None"), ""));
+  select.append(new Option(game.i18n.localize("COMMON.None"), ""));
   for (const hand of game.cards) {
     if (hand.type !== "hand" || !hand.isOwner) continue;
     select.append(new Option(hand.name, hand.id));

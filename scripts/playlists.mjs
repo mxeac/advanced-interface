@@ -1,8 +1,26 @@
 import {decorateIconButtons, decoratePlaylistSoundIcons} from "./interface-components.mjs";
-import {localize, reportError, setButtonLabel} from "./helper.mjs";
+import {localize, reportError, setButtonTooltip, setDisclosureTooltip} from "./helper.mjs";
 
 const SOUND_PARTIAL_TEMPLATE = "templates/sidebar/tabs/playlist/sound-partial.hbs";
 const playlistPlaybackRenders = new WeakMap();
+const playlistDisclosureObservers = new WeakMap();
+
+function syncPlaylistDisclosureTooltips(element) {
+  const sync = () => {
+    for (const icon of element.querySelectorAll(".playlist > .playlist-header > i.expand, .global-volume > .playlist-header > i.expand")) {
+      const entry = icon.closest(".playlist, .global-volume");
+      const label = entry.querySelector(".playlist-name, strong")?.textContent.trim();
+      if (label) setDisclosureTooltip(icon, entry.classList.contains("expanded"));
+    }
+  };
+  sync();
+  if (playlistDisclosureObservers.has(element)) return;
+  const observer = new MutationObserver(records => {
+    if (records.some(({target}) => target.matches(".playlist, .global-volume"))) sync();
+  });
+  observer.observe(element, {attributes: true, attributeFilter: ["class"], subtree: true});
+  playlistDisclosureObservers.set(element, observer);
+}
 
 // Playing: loop, stop, pause. Paused: loop, stop, resume.
 function placePlaybackButtons(row, playback) {
@@ -23,8 +41,8 @@ function placePlaybackButtons(row, playback) {
   button.type = "button";
   button.className = "inline-control sound-control icon fa-solid fa-square advanced-interface-playback-control";
   button.dataset.action = "soundStop";
-  button.dataset.tooltip = "";
-  button.setAttribute("aria-label", game.i18n.localize("PLAYLIST.SoundStop"));
+  button.dataset.tooltip = game.i18n.localize("PLAYLIST.SoundStop");
+  button.removeAttribute("aria-label");
   button.disabled = resume.disabled;
   resume.before(button);
 }
@@ -159,7 +177,7 @@ function updateVolumeIcon(slider, rawValue = slider.value) {
   icon.classList.add(volumeIconClass(value));
   if (value > 0) mutedVolumeControls.delete(volumeControlKey(slider));
   icon.setAttribute("aria-pressed", String(mutedVolumeControls.has(volumeControlKey(slider))));
-  setButtonLabel(icon, localize(`Volume.${value === 0 ? "Unmute" : "Mute"}`));
+  setButtonTooltip(icon, localize(`Volume.${value === 0 ? "Unmute" : "Mute"}`));
   decorateIconButtons(icon.parentElement);
 }
 
@@ -251,13 +269,13 @@ function relabelPlaylistSkipControls(element) {
     button.setAttribute("aria-pressed", String(!button.classList.contains("inactive")));
   }
   for (const [action, icon, old, key] of [
-    ["playlistBackward", "fa-backward-step", "fa-backward", "Previous"],
-    ["playlistForward", "fa-forward-step", "fa-forward", "Next"]
+    ["playlistBackward", "fa-backward-step", "fa-backward", "PLAYLIST.Backward"],
+    ["playlistForward", "fa-forward-step", "fa-forward", "PLAYLIST.Forward"]
   ]) {
     for (const button of element.querySelectorAll(`[data-action="${action}"]`)) {
       button.classList.remove(old);
       button.classList.add(icon);
-      setButtonLabel(button, localize(`Playlists.${key}`));
+      setButtonTooltip(button, game.i18n.localize(key));
     }
   }
   decorateIconButtons(element);
@@ -266,6 +284,7 @@ function relabelPlaylistSkipControls(element) {
 Hooks.on("renderPlaylistDirectory", (app, element) => {
   decoratePlaylistSoundIcons(element);
   relabelPlaylistSkipControls(element);
+  syncPlaylistDisclosureTooltips(element);
   watchVolumeIcons(element);
   addPlaybackToPlaylistSounds(app, element).catch(reportError("Playlist playback controls"));
 });

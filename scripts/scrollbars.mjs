@@ -1,5 +1,5 @@
 import {decorateIconButtons, ICON_BUTTONS} from "./interface-components.mjs";
-import {isManagedSidebarTab} from "./helper.mjs";
+import {isManagedSidebarTab, layoutStyles} from "./helper.mjs";
 
 const sidebarScrollObservers = new WeakMap();
 const sidebarScrollRegions = [
@@ -7,11 +7,6 @@ const sidebarScrollRegions = [
   ".placeable-directory", ".advanced-interface-utility-content", ".editor-content",
   ".scrollable", ".settings-sidebar", ".settings-sidebar > .window-content"
 ].join(", ");
-
-const layoutStyles = value => (value ?? "").split(";")
-  .map(property => property.trim())
-  .filter(property => property && !/^(clip-path|mask-image)\s*:/.test(property))
-  .join(";");
 
 function watchSidebarScrollbars(app, element) {
   if (!isManagedSidebarTab(app)) return;

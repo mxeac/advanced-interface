@@ -341,15 +341,13 @@ export function registerCardCanvas() {
       hud.className = "advanced-interface-card-hud";
       hud.dataset.cardId = id;
       hud.setAttribute("role", "toolbar");
-      hud.setAttribute("aria-label", localize("PlayingCards.Controls"));
       const buttons = document.createElement("div");
       buttons.className = "advanced-interface-card-hud-buttons";
       const elevation = document.createElement("input");
       elevation.type = "number";
       elevation.step = "any";
       elevation.value = String(object.placement.elevation ?? 0);
-      elevation.setAttribute("aria-label", localize("PlayingCards.Elevation"));
-      elevation.dataset.tooltip = localize("PlayingCards.Elevation");
+      elevation.dataset.tooltip = game.i18n.localize("DOCUMENT.FIELDS.elevation.label");
       elevation.addEventListener("change", () => {
         (async () => {
           for (const selected of [...this.selected]) {

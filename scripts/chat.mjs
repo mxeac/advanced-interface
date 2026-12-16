@@ -1,6 +1,6 @@
 import {decorateIconButtons} from "./interface-components.mjs";
 import {panelWidth} from "./sidebar.mjs";
-import {reportError, setButtonLabel} from "./helper.mjs";
+import {reportError, setButtonTooltip} from "./helper.mjs";
 
 function syncChatBackground() {
   const chatBackground = game.ready && ui.chat?.element
@@ -98,7 +98,7 @@ export function registerChatLog() {
         jump.classList.toggle("fa-arrow-down", native);
         const key = native ? "CHAT.JumpToBottom" : "ADVANCED_INTERFACE.Chat.Newest";
         const label = game.i18n.has(key) ? game.i18n.localize(key) : "Jump to Top";
-        setButtonLabel(jump, label);
+        setButtonTooltip(jump, label);
         jump.dataset.tooltipDirection = native ? "UP" : "DOWN";
       }
     }
@@ -151,6 +151,22 @@ function moveChatAccentLineToTop(html, attempts = 120) {
 
 // Chat cards lead with the author's color dot, right of the card menu button.
 const CHAT_FORMAT_BUTTON = "#chat-message .editor-menu button.pm-dropdown.format";
+
+Hooks.on("getProseMirrorMenuItems", (menu, items) => {
+  if (!(menu instanceof foundry.prosemirror.plugins.chat.ChatMenuPlugin) || Object.hasOwn(menu, "items")) return;
+  // The second item list populates the Format menu; only remove buttons from the toolbar's list.
+  const compactActions = new Set(["font-color", "bullet-list", "number-list"]);
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (compactActions.has(items[i].action)) items.splice(i, 1);
+  }
+});
+
+Hooks.on("getProseMirrorMenuDropDowns", (menu, dropdowns) => {
+  if (!(menu instanceof foundry.prosemirror.plugins.chat.ChatMenuPlugin)) return;
+  delete dropdowns.table;
+  delete dropdowns.fonts;
+  delete dropdowns.sizes;
+});
 
 // The chat editor's Format menu looks and behaves like the module's other dropdowns (the Time increment menu):
 // toggled by its button, positioned 2px from it, with one highlighted item shared by mouse and keyboard.

@@ -12,7 +12,7 @@
     <label for="{{rootId}}-owner">{{localize "ADVANCED_INTERFACE.PlayingCards.PrimaryOwner"}}</label>
     <div class="form-fields">
       <select id="{{rootId}}-owner" name="flags.advanced-interface.primaryOwner">
-        <option value="">{{localize "ADVANCED_INTERFACE.PlayingCards.None"}}</option>
+        <option value="">{{localize "COMMON.None"}}</option>
         {{#each owners}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
       </select>
     </div>

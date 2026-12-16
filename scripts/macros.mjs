@@ -1,4 +1,4 @@
-import {setButtonLabel, syncDirectoryVisibility, targetApp} from "./helper.mjs";
+import {setButtonTooltip, syncDirectoryVisibility, targetApp} from "./helper.mjs";
 
 export function registerMacroApps() {
   const clearDropTarget = () => {
@@ -22,7 +22,7 @@ export function registerMacroApps() {
         const button = this.element.querySelector(`[data-action="${action}"]`);
         const key = action === "clear" ? "Clear" : this.locked ? "Unlock" : "Lock";
         const label = game.i18n.localize(`SIDEBAR.PLACEABLES.ACTIONS.${key}`);
-        setButtonLabel(button, label);
+        setButtonTooltip(button, label);
         if (action === "lock") button.setAttribute("aria-pressed", String(this.locked));
       }
     }

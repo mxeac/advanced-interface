@@ -79,10 +79,7 @@ Hooks.once("init", () => {
 Hooks.on("renderBasePlaceableHUD", onRenderPlaceableHUDButtons);
 Hooks.on("renderBasePlaceableHUD", syncHUDScale);
 Hooks.on("closeTokenHUD", syncTokenHUDBars);
-Hooks.on("canvasPan", () => {
-  syncHUDScale();
-  if ( game.settings.get(MODULE_ID, "fixedHUDSize") && canvas.tokens?.hud?.object ) syncTokenHUDBars();
-});
+Hooks.on("canvasPan", syncHUDScale);
 Hooks.on("canvasReady", syncHUDScale);
 Hooks.on("canvasTearDown", stopFixedCanvasControls);
 for ( const hook of ["updateActor", "updateToken"] ) Hooks.on(hook, refreshTokenHUDBarBackgrounds);

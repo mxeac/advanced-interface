@@ -32,7 +32,15 @@ export function isManagedSidebarTab(app) {
   return MANAGED_SIDEBAR_TABS.has(app.tabName);
 }
 
-export const localize = key => game.i18n.localize(`ADVANCED_INTERFACE.${key}`);
+export const layoutStyles = value => (value ?? "").split(";")
+  .map(property => property.trim())
+  .filter(property => property && !/^(clip-path|mask-image)\s*:/.test(property))
+  .join(";");
+
+export const localize = (key, data) => {
+  const fullKey = key.startsWith("ADVANCED_INTERFACE.") ? key : `ADVANCED_INTERFACE.${key}`;
+  return data === undefined ? game.i18n.localize(fullKey) : game.i18n.format(fullKey, data);
+};
 
 export function getInterfaceTheme() {
   const classes = document.getElementById("interface")?.classList;
@@ -45,11 +53,27 @@ export function themeColorKey(key, theme) {
   return theme === "light" ? `${key}Light` : key;
 }
 
+export function getConfiguredColor(key, theme) {
+  const settingKey = themeColorKey(key, theme);
+  return game.settings.get(MODULE_ID, `${settingKey}UsePlayerColor`)
+    ? game.user.color
+    : game.settings.get(MODULE_ID, settingKey);
+}
+
 export function getHighlightColor(state) {
   const active = state === "active";
   const variable = active ? "--advanced-interface-selected-color" : "--advanced-interface-hover-color";
   const value = getComputedStyle(document.getElementById("interface") ?? document.body).getPropertyValue(variable).trim();
   return Number(foundry.utils.Color.fromString(value || (active ? "#ff3f00" : "#4f4fff")));
+}
+
+export function getContrastForeground(color) {
+  const [red, green, blue] = Color.from(color).rgb.map(channel => channel <= 0.04045
+    ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  const blackContrast = (luminance + 0.05) / 0.05;
+  const whiteContrast = 1.05 / (luminance + 0.05);
+  return blackContrast >= whiteContrast ? "#000000" : "#ffffff";
 }
 
 /** Returns an error handler that logs and notifies under an "Advanced Interface | context" heading. */
@@ -58,7 +82,7 @@ export function reportError(context) {
 }
 
 /**
- * Create an icon button. A label sets both the accessible name and the tooltip.
+ * Create an icon button. A label sets its tooltip.
  * @param {Document} doc
  * @param {string} className
  * @param {object} [options]
@@ -70,7 +94,7 @@ export function createButton(doc, className, {label, onClick, context = "Button"
   const button = doc.createElement("button");
   button.type = "button";
   button.className = className;
-  if (label !== undefined) setButtonLabel(button, label);
+  if (label !== undefined) setButtonTooltip(button, label);
   if (onClick) button.addEventListener("click", event => {
     event.preventDefault();
     event.stopPropagation();
@@ -79,9 +103,19 @@ export function createButton(doc, className, {label, onClick, context = "Button"
   return button;
 }
 
-export function setButtonLabel(button, label) {
-  if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
+export function setButtonTooltip(button, label) {
+  // Module-managed icon controls use tooltips only, not accessible names.
+  button.removeAttribute("aria-label");
   if (button.dataset.tooltip !== label) button.dataset.tooltip = label;
+}
+
+export function setDisclosureTooltip(button, expanded) {
+  button.dataset.tooltip = game.i18n.localize(`APPLICATION.ACTIONS.${expanded ? "Collapse" : "Expand"}`);
+}
+
+export function setVisibilityIcon(button, hidden) {
+  button.classList.toggle("fa-eye", !hidden);
+  button.classList.toggle("fa-eye-slash", hidden);
 }
 
 /** Navigation copies forward button clicks to the original controls and their permission checks. */
@@ -138,7 +172,7 @@ export function syncDirectoryVisibility(tab) {
   const label = localize(hidden ? "ShowDirectory" : "HideDirectory");
   for (const root of [ui.sidebar?.element, ui[tab]?.popout?.element]) {
     for (const toggle of root?.querySelectorAll(`.advanced-interface-toggle-${name}-directory`) ?? []) {
-      setButtonLabel(toggle, label);
+      setButtonTooltip(toggle, label);
       if (toggle.getAttribute("aria-pressed") !== String(hidden)) toggle.setAttribute("aria-pressed", String(hidden));
     }
   }

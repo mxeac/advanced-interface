@@ -1,7 +1,6 @@
 import {createPartySheetButton, decorateIconButtons} from "./interface-components.mjs";
 import {toggleAllVolumes} from "./playlists.mjs";
-import {detachedSettingsMenu} from "./settings-panel.mjs";
-import {DIRECTORY_VISIBILITY, MODULE_ID, createButton, createDirectoryToggle, getPanelSetting, isManagedSidebarTab, localize, reportError, setButtonLabel, setPanelSettings, syncDirectoryVisibility} from "./helper.mjs";
+import {DIRECTORY_VISIBILITY, MODULE_ID, createButton, createDirectoryToggle, getPanelSetting, isManagedSidebarTab, localize, reportError, setButtonTooltip, setPanelSettings, setVisibilityIcon, syncDirectoryVisibility} from "./helper.mjs";
 
 const PANEL_WIDTHS = {
   advancedControls: 104,
@@ -62,7 +61,12 @@ function setStyles(element, properties) {
   }
 }
 
-function panelScrollbarSpace(sidebar) {
+function fadeMilliseconds(element, property) {
+  const value = getComputedStyle(element).getPropertyValue(property).trim();
+  return parseFloat(value) * (value.endsWith("ms") ? 1 : 1000);
+}
+
+export function panelScrollbarSpace(sidebar) {
   const probe = sidebar.ownerDocument.createElement("div");
   probe.style.cssText = "position:absolute;width:100px;height:100px;overflow:scroll;visibility:hidden;pointer-events:none;border:0;padding:0";
   sidebar.append(probe);
@@ -85,34 +89,63 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
   #tabRows;
   #draggedEntry;
   #dragAnchor;
+  #dragLayout;
+  #dragVisual;
+  #dragOverlay;
+  #floatingTabs = new Map();
   #pinned = new Set();
   #shown = new Set();
   #ignoreClickUntil = 0;
   #closingFades = new Map();
+  #tabMoves = new Map();
+  #controlTransitions = new WeakMap();
+  #orientationAnimations = new WeakMap();
   #panelLayer = 0;
   #layoutObserver;
   #layoutMenu;
   #scrollbarSpace;
   #documentListeners;
+  #resetPromise;
 
-  async resetTabLocations() {
-    await Promise.all([
-      setPanelSettings({tabOrder: [], tabSides: {}, tabRows: {},
-        ...Object.fromEntries(Object.values(DIRECTORY_VISIBILITY).map(({setting}) => [setting, false]))}),
-      ...["fixedHUDSize", "fixedDoorSize"].map(key => game.settings.set(MODULE_ID, key, false)),
-      game.settings.set(MODULE_ID, "layerDisplay", {}),
-      game.settings.set("core", "notesDisplayToggle", false)
-    ]);
-    ui.controls.render({force: true});
-    this.#tabOrder = [];
-    this.#tabSides = {};
-    this.#tabRows = {};
-    const released = [...this.#pinned];
-    this.#pinned.clear();
-    this.#shown.clear();
-    this.#savePanelStates();
-    this.#syncPanels();
-    for (const tab of released) this.#hoverTab(tab, false);
+  resetTabLocations() {
+    return this.#resetPromise ??= this.#resetTabLocations().finally(() => {
+      this.#resetPromise = undefined;
+      for (const tab of this.#openTabs) this.#hoverTab(tab, false);
+    });
+  }
+
+  async #resetTabLocations() {
+    const sidebar = this.element;
+    const duration = fadeMilliseconds(sidebar, "--ui-fade-duration");
+    const animations = [];
+    this.#cancelTabMoves();
+    for (const tab of this.#closingFades.keys()) this.#cancelClosingFade(tab);
+    const fade = (from, to) => {
+      const animation = sidebar.animate([{opacity: from}, {opacity: to}], {duration, fill: "forwards"});
+      animations.push(animation);
+      return animation.finished;
+    };
+    try {
+      await fade(1, 0);
+      await Promise.all([
+        setPanelSettings({tabOrder: [], tabSides: {}, tabRows: {}, panelStates: {pinned: [], shown: []},
+          ...Object.fromEntries(Object.values(DIRECTORY_VISIBILITY).map(({setting}) => [setting, false]))}),
+        ...["fixedHUDSize", "fixedDoorSize"].map(key => game.settings.set(MODULE_ID, key, false)),
+        game.settings.set(MODULE_ID, "layerDisplay", {}),
+        game.settings.set("core", "notesDisplayToggle", false)
+      ]);
+      ui.controls.render({force: true});
+      this.#tabOrder = [];
+      this.#tabSides = {};
+      this.#tabRows = {};
+      this.#pinned.clear();
+      this.#shown.clear();
+      for (const tab of [...this.#openTabs]) this.closeTab(tab);
+      this.#syncPanels();
+      await fade(0, 1);
+    } finally {
+      for (const animation of animations) animation.cancel();
+    }
   }
 
   #savePanelStates() {
@@ -195,10 +228,13 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
   _onClose(options) {
     this.#documentListeners?.abort();
     this.#documentListeners = undefined;
+    this.#dragOverlay?.remove();
+    this.#dragOverlay = undefined;
     this.#layoutObserver?.disconnect();
     this.#layoutObserver = undefined;
     this.#layoutMenu = undefined;
     for (const tab of this.#closingFades.keys()) this.#cancelClosingFade(tab);
+    this.#cancelTabMoves();
     return super._onClose(options);
   }
 
@@ -209,8 +245,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
     event.preventDefault();
     if (button.disabled) return;
     const tab = button.dataset.tab;
-    if (this.#draggedEntry || Date.now() < this.#ignoreClickUntil || ui[tab]?.popout?.rendered) return;
-    if (tab === "settings" && detachedSettingsMenu()) return;
+    if (this.#draggedEntry || Date.now() < this.#ignoreClickUntil) return;
     if (event.button === 2) {
       // A closed Volume tab mutes or restores every volume; open tabs cycle Pin and Show.
       if (tab === "advancedVolume" && !this.#openTabs.has(tab)) toggleAllVolumes().catch(reportError("Mute all volumes"));
@@ -246,7 +281,156 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
     for (const animation of animations) animation.cancel();
   }
 
+  #cancelTabMoves() {
+    for (const animation of this.#tabMoves.values()) animation.cancel();
+    this.#tabMoves.clear();
+  }
+
+  #captureTabPositions() {
+    const navigation = this.element.querySelector("#sidebar-tabs");
+    const reducedMotion = this.element.ownerDocument.defaultView.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const elements = this.#resetPromise || reducedMotion ? [] : [
+      ...Array.from(navigation.querySelectorAll(":scope > menu > li"))
+        .filter(entry => !this.#floatingTabs.has(entry.querySelector("[data-tab]")?.dataset.tab)),
+      ...Array.from(this.element.querySelector("#sidebar-content").children)
+        .filter(panel => this.#openTabs.has(panel.dataset.tab) && !this.#floatingTabs.has(panel.dataset.tab))
+    ].filter(element => element.getClientRects().length);
+    const positions = new Map(elements.map(element => [element, element.getBoundingClientRect()]));
+    this.#cancelTabMoves();
+    return positions;
+  }
+
+  #animateTabPositions(positions, duration = this.#draggedEntry ? 120 : 250) {
+    const navigation = this.element.querySelector("#sidebar-tabs");
+    const scale = navigation.getBoundingClientRect().width / navigation.offsetWidth;
+    const draggedTab = this.#draggedEntry?.querySelector("[data-tab]")?.dataset.tab;
+    const destinations = Array.from(positions.keys())
+      .filter(element => element !== this.#draggedEntry
+        && (!draggedTab || element.dataset.tab !== draggedTab) && element.getClientRects().length)
+      .map(element => [element, element.getBoundingClientRect()]);
+    const startTime = navigation.ownerDocument.timeline.currentTime;
+    for (const [element, after] of destinations) {
+      const before = positions.get(element);
+      const x = (before.left - after.left) / scale;
+      const y = (before.top - after.top) / scale;
+      if (Math.abs(x) < 0.5 && Math.abs(y) < 0.5) continue;
+      const animation = element.animate(
+        [{transform: `translate(${x}px, ${y}px)`}, {transform: "translate(0px, 0px)"}],
+        {duration, easing: "ease-out"}
+      );
+      animation.startTime = startTime;
+      this.#tabMoves.set(element, animation);
+      animation.onfinish = () => {
+        if (this.#tabMoves.get(element) === animation) this.#tabMoves.delete(element);
+      };
+    }
+  }
+
+  #restoreDragLayout() {
+    this.#tabOrder = [...this.#dragLayout.order];
+    this.#tabSides = {...this.#dragLayout.sides};
+    this.#tabRows = {...this.#dragLayout.rows};
+    this.#dragLayout.previewed = false;
+  }
+
+  #positionFloatingTab(tab, position) {
+    const navigation = this.element.querySelector("#sidebar-tabs");
+    const content = this.element.querySelector("#sidebar-content");
+    const entry = Array.from(navigation.querySelectorAll(":scope > menu > li"))
+      .find(element => element.querySelector("[data-tab]")?.dataset.tab === tab);
+    const panel = Array.from(content.children).find(element => element.dataset.tab === tab);
+    if (!entry || !panel) return;
+    for (const [element, x, y] of [
+      [entry, position.x, position.y],
+      [panel, position.x + position.panelX, position.y + position.panelY]
+    ]) {
+      const container = element.closest("#ui-right");
+      const transformed = container && getComputedStyle(container).transform !== "none";
+      const rect = transformed ? container.getBoundingClientRect() : {left: 0, top: 0};
+      const scale = transformed ? rect.height / container.offsetHeight || 1 : 1;
+      element.classList.add("advanced-interface-floating");
+      const rowChanged = element.classList.contains("advanced-interface-bottom-row") !== position.bottom;
+      element.classList.toggle("advanced-interface-bottom-row", position.bottom);
+      if (rowChanged && element === ui.chat?.element) ui.chat.scrollBottom();
+      element.style.setProperty("--advanced-interface-float-x", `${(x - rect.left) / scale}px`);
+      element.style.setProperty("--advanced-interface-float-y", `${(y - rect.top) / scale}px`);
+      if (element === panel) {
+        element.style.setProperty("--advanced-interface-float-offset-y", `${position.orientationOffset / scale}px`);
+      }
+    }
+  }
+
+  #clearFloatingTab(tab) {
+    const entry = Array.from(this.element.querySelectorAll("#sidebar-tabs > menu > li"))
+      .find(element => element.querySelector("[data-tab]")?.dataset.tab === tab);
+    const panel = Array.from(this.element.querySelector("#sidebar-content").children)
+      .find(element => element.dataset.tab === tab);
+    for (const element of [entry, panel]) {
+      if (!element) continue;
+      element.classList.remove("advanced-interface-floating");
+      element.style.removeProperty("--advanced-interface-float-x");
+      element.style.removeProperty("--advanced-interface-float-y");
+      element.style.removeProperty("--advanced-interface-float-offset-y");
+    }
+  }
+
+  #finishTabDrag(restore = false) {
+    if (!this.#draggedEntry) return;
+    const tab = this.#draggedEntry.querySelector("[data-tab]")?.dataset.tab;
+    const changedFloating = this.#dragLayout.wasFloating !== this.#floatingTabs.has(tab);
+    const controls = changedFloating && !this.element.ownerDocument.defaultView.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? Array.from(this.#draggedEntry.querySelectorAll(".advanced-interface-tab-actions:not([hidden]) [data-tab-control]"),
+        control => [control, control.cloneNode(true), control.offsetLeft])
+      : [];
+    const positions = this.#captureTabPositions();
+    if (restore) this.#restoreDragLayout();
+    this.#draggedEntry.classList.remove("advanced-interface-tab-dragging");
+    if (this.#dragVisual) {
+      if (this.#floatingTabs.get(tab) !== this.#dragVisual.position) {
+        this.#dragVisual.orientationAnimation?.cancel();
+        const panel = ui[tab]?.element;
+        if (panel) this.#orientationAnimations.delete(panel);
+      }
+      if (!this.#floatingTabs.has(tab)) this.#clearFloatingTab(tab);
+    }
+    this.#draggedEntry = undefined;
+    this.#dragAnchor = undefined;
+    this.#dragLayout = undefined;
+    this.#dragVisual = undefined;
+    this.#dragOverlay?.remove();
+    this.#dragOverlay = undefined;
+    this.#ignoreClickUntil = Date.now() + 250;
+    this.#syncPanels();
+    for (const [control, previous, left] of controls) {
+      this.#controlTransitions.get(control)?.();
+      previous.removeAttribute("data-tab-control");
+      previous.removeAttribute("data-tooltip");
+      previous.setAttribute("aria-hidden", "true");
+      previous.inert = true;
+      Object.assign(previous.style, {position: "absolute", left: `${left}px`, top: "0", pointerEvents: "none"});
+      control.parentElement.append(previous);
+      const oldAnimation = previous.animate(
+        [{opacity: 1}, {opacity: 0, offset: 0.5}, {opacity: 0}], {duration: 180}
+      );
+      const newAnimation = control.animate(
+        [{opacity: 0}, {opacity: 0, offset: 0.5}, {opacity: 1}], {duration: 180}
+      );
+      const cleanup = () => {
+        oldAnimation.cancel();
+        newAnimation.cancel();
+        previous.remove();
+        this.#controlTransitions.delete(control);
+      };
+      this.#controlTransitions.set(control, cleanup);
+      newAnimation.onfinish = cleanup;
+    }
+    this.#animateTabPositions(positions, 120);
+    return tab;
+  }
+
   #hoverTab(tab, entered) {
+    if (this.#resetPromise) return;
+    if (this.#floatingTabs.has(tab)) return;
     const entry = this.element.querySelector(`#sidebar-tabs [data-tab="${tab}"]`)?.closest("li");
     const panel = ui[tab]?.element;
     if (entered || this.#pinned.has(tab) || this.#draggedEntry
@@ -256,11 +440,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
     }
     if (!this.#openTabs.has(tab) || this.#closingFades.has(tab)) return;
     const style = getComputedStyle(entry);
-    const milliseconds = property => {
-      const value = style.getPropertyValue(property).trim();
-      return parseFloat(value) * (value.endsWith("ms") ? 1 : 1000);
-    };
-    const nativeDuration = milliseconds("--ui-fade-delay");
+    const nativeDuration = fadeMilliseconds(entry, "--ui-fade-delay");
     const opacity = Number(style.getPropertyValue("--ui-fade-opacity"));
     // Foundry uses fade-delay as the transition duration and fade-duration as its delay.
     const duration = nativeDuration / (opacity < 1 ? 1 - opacity : 1);
@@ -283,6 +463,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
       throw new Error(`Advanced Interface | Sidebar tab "${tab}" is not available.`);
     }
 
+    this.#cancelTabMoves();
     const wasOpen = this.#openTabs.has(tab);
     this.#cancelClosingFade(tab);
     this.#openTabs.add(tab);
@@ -306,13 +487,18 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
 
   closeTab(tab) {
     this.#cancelClosingFade(tab);
-    if (!this.#openTabs.delete(tab)) return;
+    if (!this.#openTabs.has(tab)) return;
+    const positions = this.#captureTabPositions();
+    this.#floatingTabs.delete(tab);
+    this.#clearFloatingTab(tab);
+    this.#openTabs.delete(tab);
     if (this.#openTabs.size && this.tabGroups.primary === tab) {
       this.tabGroups.primary = Array.from(this.#openTabs).at(-1);
     }
     this.#syncPanels();
     this.#notifyTab(tab, false);
     if (!this.#openTabs.size) this.collapse();
+    this.#animateTabPositions(positions);
   }
 
   // Core only hides unavailable tabs on first render; this keeps a tab's button in step with later changes.
@@ -348,7 +534,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
     const icon = button.querySelector("i");
     if (!icon) throw new Error("Advanced Interface | Compendium Browser button is missing its icon.");
     button.className = `ui-control plain icon advanced-interface-compendium-browser ${icon.className}`;
-    setButtonLabel(button, localize("CompendiumBrowser"));
+    setButtonTooltip(button, localize("CompendiumBrowser"));
     button.draggable = false;
     button.addEventListener("click", event => event.stopPropagation());
     button.replaceChildren();
@@ -413,7 +599,9 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
     for (const [index, entry] of ordered.entries()) {
       if (menu.children[index] !== entry) menu.insertBefore(entry, menu.children[index]);
     }
-    const entries = ordered.filter(entry => !entry.hidden && getComputedStyle(entry).display !== "none");
+    const entries = ordered.filter(entry => !entry.hidden && getComputedStyle(entry).display !== "none"
+      && !(entry === this.#draggedEntry && this.#dragLayout.outside)
+      && (!this.#floatingTabs.has(entryKey(entry)) || entry === this.#draggedEntry && this.#dragLayout.previewed));
     const availableWidth = menu.clientWidth;
     const widthForEntry = entry => {
       const tab = entry.querySelector("[data-tab]")?.dataset.tab;
@@ -444,7 +632,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
       const occupied = groups.filter(({group}) => group.length);
       let requiredWidth = occupied.reduce((sum, {total}) => sum + total, 0)
         + Math.max(0, occupied.length - 1) * 4;
-      if (availableWidth <= 0 || requiredWidth <= availableWidth) continue;
+      if (this.#draggedEntry || availableWidth <= 0 || requiredWidth <= availableWidth) continue;
       const protectedTab = this.#draggedEntry ? entryKey(this.#draggedEntry) : this.tabGroups.primary;
       const drivingSide = groups.find(({group}) => group.some(entry => entryKey(entry) === protectedTab))?.side;
       const priority = drivingSide === "left" ? ["right", "center", "left"]
@@ -491,6 +679,121 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
     }
     if (!this.#dragContainers.has(navigation)) {
       this.#dragContainers.add(navigation);
+      const view = navigation.ownerDocument.defaultView;
+      let previewFrame;
+      let previewPoint;
+      const cancelPreview = () => {
+        if (previewFrame !== undefined) view.cancelAnimationFrame(previewFrame);
+        previewFrame = undefined;
+        previewPoint = undefined;
+      };
+      const dragLocation = event => {
+        const navRect = navigation.getBoundingClientRect();
+        const scale = navRect.height / navigation.offsetHeight || 1;
+        const band = (4 + 32 + 16) * scale;
+        const row = event.clientY < navRect.top + band ? "top"
+          : event.clientY > navRect.bottom - band ? "bottom" : null;
+        const area = (navigation.closest("#interface") ?? navigation).getBoundingClientRect();
+        const fraction = (event.clientX - area.left) / area.width;
+        const side = fraction < 1 / 3 ? "left" : fraction < 2 / 3 ? "center" : "right";
+        return {row, side};
+      };
+      const previewDrag = event => {
+        const {row, side} = dragLocation(event);
+        if (!row) {
+          if (this.#dragLayout.previewed || (this.#dragVisual && !this.#dragLayout.outside)) {
+            const positions = this.#captureTabPositions();
+            this.#restoreDragLayout();
+            this.#dragLayout.outside = !!this.#dragVisual;
+            this.#syncPanels();
+            this.#animateTabPositions(positions);
+          }
+          return;
+        }
+        const returning = this.#dragLayout.outside;
+        const previousPositions = returning ? this.#captureTabPositions() : undefined;
+        this.#dragLayout.outside = false;
+        const dragged = this.#draggedEntry;
+        const key = entryKey(dragged);
+        const rect = dragged.getBoundingClientRect();
+        const order = Array.from(menu.children);
+        const candidates = order.filter(entry => entry !== dragged && !entry.hidden && !this.#floatingTabs.has(entryKey(entry))
+          && getComputedStyle(entry).display !== "none" && entryRow(entry) === row && entrySide(entry) === side);
+        const visual = row === "bottom" ? candidates.toReversed() : candidates;
+        const scale = navigation.getBoundingClientRect().width / navigation.offsetWidth;
+        // Use destination positions so animated neighbors do not make the insertion gap oscillate.
+        const centers = visual.map(entry => {
+          const bounds = entry.getBoundingClientRect();
+          const transform = new view.DOMMatrixReadOnly(getComputedStyle(entry).transform);
+          return bounds.left - transform.m41 * scale + bounds.width / 2;
+        });
+        const left = event.clientX - this.#dragAnchor.x * scale;
+        const right = left + rect.width;
+        let insertion;
+        if (row === entryRow(dragged) && side === entrySide(dragged)) {
+          const group = order.filter(entry => entry === dragged || candidates.includes(entry));
+          if (row === "bottom") group.reverse();
+          insertion = group.indexOf(dragged);
+          const threshold = 4 * scale;
+          // Swap on the leading edge, not after the pointer crosses an entire open panel.
+          if (insertion > 0 && left < centers[insertion - 1] - threshold) {
+            while (insertion > 0 && left < centers[insertion - 1] - threshold) insertion--;
+          } else if (insertion < visual.length && right > centers[insertion] + threshold) {
+            while (insertion < visual.length && right > centers[insertion] + threshold) insertion++;
+          } else if (!returning) return;
+        } else {
+          const point = side === "left" ? left : side === "right" ? right : (left + right) / 2;
+          insertion = centers.findIndex(center => point < center);
+          if (insertion < 0) insertion = visual.length;
+        }
+        const target = visual[insertion];
+        const next = order.filter(entry => entry !== dragged);
+        let index = order.indexOf(dragged);
+        if (candidates.length) {
+          index = row === "bottom" ? (target ? next.indexOf(target) + 1 : next.indexOf(candidates[0]))
+            : (target ? next.indexOf(target) : next.indexOf(candidates.at(-1)) + 1);
+        }
+        next.splice(index, 0, dragged);
+        if (side === entrySide(dragged) && row === entryRow(dragged)
+          && next.every((entry, i) => entry === order[i]) && !returning) return;
+        const positions = previousPositions ?? this.#captureTabPositions();
+        this.#tabSides[key] = side;
+        this.#tabRows[key] = row;
+        this.#tabOrder = next.map(entryKey).filter(Boolean);
+        this.#dragLayout.previewed = true;
+        this.#syncPanels();
+        this.#animateTabPositions(positions);
+      };
+      const moveDragVisual = point => {
+        if (!this.#dragVisual) return;
+        const {scale, panelX, panelY, topPanelY, bottomPanelY, tab} = this.#dragVisual;
+        const bottom = dragLocation(point).row === "bottom";
+        const panel = ui[tab]?.element;
+        const orientationChanged = bottom !== this.#dragVisual.bottom;
+        const previousTop = orientationChanged && panel ? getComputedStyle(panel).top : null;
+        const position = {
+          x: point.clientX - this.#dragAnchor.x * scale,
+          y: point.clientY - this.#dragAnchor.y * scale,
+          panelX, panelY, bottom,
+          orientationOffset: (bottom ? bottomPanelY : topPanelY) - panelY
+        };
+        this.#dragVisual.bottom = bottom;
+        this.#dragVisual.position = position;
+        this.#positionFloatingTab(tab, position);
+        if (orientationChanged && panel) {
+          this.#dragVisual.orientationAnimation?.cancel();
+          const nextTop = getComputedStyle(panel).top;
+          if (!view.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            const animation = this.#dragVisual.orientationAnimation = panel.animate(
+              [{top: previousTop}, {top: nextTop}], {duration: 120, easing: "ease-out"}
+            );
+            this.#orientationAnimations.set(panel, animation);
+            animation.onfinish = () => {
+              if (this.#orientationAnimations.get(panel) === animation) this.#orientationAnimations.delete(panel);
+            };
+          }
+        }
+      };
       navigation.addEventListener("contextmenu", event => {
         const entry = event.target.closest("#sidebar-tabs li");
         if (!entry?.querySelector("[data-tab]")) return;
@@ -506,10 +809,49 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
       navigation.addEventListener("dragstart", event => {
         const button = event.target.closest("button[draggable]");
         if (!button) return;
+        this.#cancelTabMoves();
         this.#draggedEntry = button.closest("li");
+        this.#dragLayout = {
+          order: [...this.#tabOrder], sides: {...this.#tabSides}, rows: {...this.#tabRows},
+          previewed: false, outside: this.#floatingTabs.has(button.dataset.tab),
+          wasFloating: this.#floatingTabs.has(button.dataset.tab)
+        };
+        const dragged = this.#draggedEntry;
+        navigation.ownerDocument.defaultView.requestAnimationFrame(() => {
+          if (this.#draggedEntry !== dragged) return;
+          if (!this.#dragVisual) dragged.classList.add("advanced-interface-tab-dragging");
+          else {
+            this.#dragOverlay = navigation.ownerDocument.createElement("div");
+            this.#dragOverlay.className = "advanced-interface-drag-overlay";
+            navigation.ownerDocument.body.append(this.#dragOverlay);
+            moveDragVisual(event);
+          }
+        });
         const rect = button.getBoundingClientRect();
         const scale = rect.height / button.offsetHeight || 1;
         this.#dragAnchor = {x: (event.clientX - rect.left) / scale, y: (event.clientY - rect.top) / scale};
+        const tab = button.dataset.tab;
+        const panel = this.#openTabs.has(tab) && ui[tab]?.element;
+        if (panel) {
+          const animation = this.#orientationAnimations.get(panel);
+          if (animation) {
+            panel.style.setProperty("--advanced-interface-float-offset-y", getComputedStyle(panel).top);
+            animation.cancel();
+            this.#orientationAnimations.delete(panel);
+          }
+          const entryRect = dragged.getBoundingClientRect();
+          const panelRect = panel.getBoundingClientRect();
+          const bottom = dragged.classList.contains("advanced-interface-bottom-row");
+          const panelY = panelRect.top - entryRect.top;
+          this.#dragVisual = {
+            tab, scale, panelX: panelRect.left - entryRect.left, panelY, bottom,
+            topPanelY: bottom ? rect.bottom - entryRect.top + 4 * scale : panelY,
+            bottomPanelY: bottom ? panelY : -panelRect.height - 4 * scale
+          };
+          const image = navigation.ownerDocument.createElement("canvas");
+          image.width = image.height = 1;
+          event.dataTransfer.setDragImage(image, 0, 0);
+        }
         for (const tab of this.#closingFades.keys()) this.#cancelClosingFade(tab);
         event.dataTransfer.setData("text/plain", entryKey(this.#draggedEntry));
         event.dataTransfer.effectAllowed = "move";
@@ -519,67 +861,57 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
         if (!this.#draggedEntry) return;
         event.preventDefault();
         event.dataTransfer.dropEffect = "move";
+        previewPoint = {clientX: event.clientX, clientY: event.clientY};
+        previewFrame ??= view.requestAnimationFrame(() => {
+          previewFrame = undefined;
+          const point = previewPoint;
+          previewPoint = undefined;
+          if (this.#draggedEntry) {
+            previewDrag(point);
+            moveDragVisual(point);
+          }
+        });
       });
       navigation.ownerDocument.addEventListener("drop", event => {
         if (!this.#draggedEntry) return;
+        cancelPreview();
         event.preventDefault();
         event.stopPropagation();
         const tab = this.#draggedEntry.querySelector("[data-tab]")?.dataset.tab;
-        // Each row docks drops within 16px of its tabs; anything between the rows becomes a popout.
-        const navRect = navigation.getBoundingClientRect();
-        const scale = navRect.height / navigation.offsetHeight || 1;
-        const band = (4 + 32 + 16) * scale;
-        const row = event.clientY < navRect.top + band ? "top"
-          : event.clientY > navRect.bottom - band ? "bottom" : null;
-        if (tab && !row) {
-          const anchor = this.#dragAnchor;
-          const point = {x: event.clientX, y: event.clientY};
-          this.#draggedEntry = undefined;
-          this.#dragAnchor = undefined;
-          this.#ignoreClickUntil = Date.now() + 250;
-          this.#pinned.delete(tab);
-          this.#savePanelStates();
-          this.closeTab(tab);
-          this.#openDraggedPopout(tab, point, anchor).catch(reportError("Tab popout"));
+        const {row} = dragLocation(event);
+        if (tab && !row && this.#dragVisual) {
+          moveDragVisual(event);
+          this.#floatingTabs.set(tab, this.#dragVisual.position);
+          this.#finishTabDrag(true);
+          this.#raisePanel(tab);
           return;
         }
-        const area = (navigation.closest("#interface") ?? navigation).getBoundingClientRect();
-        const fraction = (event.clientX - area.left) / area.width;
-        const side = fraction < 1 / 3 ? "left" : fraction < 2 / 3 ? "center" : "right";
-        const key = entryKey(this.#draggedEntry);
-        this.#tabSides[key] = side;
-        this.#tabRows[key] = row;
-        const candidates = Array.from(menu.children).filter(entry =>
-          entry !== this.#draggedEntry && !entry.hidden && getComputedStyle(entry).display !== "none"
-          && entryRow(entry) === row && entrySide(entry) === side);
-        // Bottom-row groups render in reverse DOM order, so compare against their visual order.
-        const visual = row === "bottom" ? candidates.toReversed() : candidates;
-        const target = visual.find(entry => {
-          const rect = entry.getBoundingClientRect();
-          return event.clientX < rect.left + rect.width / 2;
-        });
-        if (candidates.length) {
-          if (row === "bottom") {
-            if (target) target.after(this.#draggedEntry);
-            else candidates[0].before(this.#draggedEntry);
-          }
-          else if (target) target.before(this.#draggedEntry);
-          else candidates.at(-1).after(this.#draggedEntry);
+        // Open a closed tab in place without consuming space in the dock.
+        if (tab && !row) {
+          const anchor = this.#dragAnchor;
+          const button = this.#draggedEntry.querySelector("[data-tab]");
+          const scale = button.getBoundingClientRect().height / button.offsetHeight || 1;
+          this.#restoreDragLayout();
+          this.changeTab(tab, "primary");
+          this.#floatingTabs.set(tab, {
+            x: event.clientX - anchor.x * scale,
+            y: event.clientY - anchor.y * scale,
+            panelX: 0, panelY: (button.offsetHeight + 4) * scale, bottom: false, orientationOffset: 0
+          });
+          this.#finishTabDrag(true);
+          this.#raisePanel(tab);
+          return;
         }
-        this.#tabOrder = Array.from(menu.children).map(entryKey).filter(Boolean);
-        this.#syncPanels();
+        previewDrag(event);
+        if (tab) this.#floatingTabs.delete(tab);
+        this.#finishTabDrag();
         if (tab) this.#raisePanel(tab);
-        setPanelSettings({tabOrder: this.#tabOrder, tabSides: this.#tabSides, tabRows: this.#tabRows})
+        setPanelSettings({tabOrder: [...this.#tabOrder], tabSides: {...this.#tabSides}, tabRows: {...this.#tabRows}})
           .catch(reportError("Saving tab layout"));
-        this.#draggedEntry = undefined;
-        this.#dragAnchor = undefined;
-        this.#ignoreClickUntil = Date.now() + 250;
       });
       navigation.addEventListener("dragend", () => {
-        const tab = this.#draggedEntry?.querySelector("[data-tab]")?.dataset.tab;
-        this.#draggedEntry = undefined;
-        this.#dragAnchor = undefined;
-        this.#ignoreClickUntil = Date.now() + 250;
+        cancelPreview();
+        const tab = this.#finishTabDrag(true);
         if (tab) this.#hoverTab(tab, false);
       });
     }
@@ -603,7 +935,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
         label.setAttribute("aria-hidden", "true");
         button.append(label);
       }
-      const title = button.getAttribute("aria-label");
+      const title = button.dataset.advancedInterfaceTooltip || button.getAttribute("aria-label");
       if (label.textContent !== title) label.textContent = title;
       const entry = button.closest("li");
       let controls = entry.querySelector(".advanced-interface-tab-actions");
@@ -616,8 +948,22 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
           const control = createButton(button.ownerDocument, `ui-control plain icon fa-solid fa-${icon}`, {
             label: localize(`Tabs.${action}`),
             context: `Tab ${action}`,
-            onClick: () => {
+            onClick: async () => {
               const tab = button.dataset.tab;
+              if (this.#floatingTabs.has(tab)) {
+                this.closeTab(tab);
+                if (action === "Show") {
+                  const windowId = ui[tab].popout?.window?.windowId;
+                  const detached = foundry.applications.detached.windows.get(windowId)?.window;
+                  if (detached && !detached.closed) {
+                    detached.focus();
+                    return;
+                  }
+                  await ui[tab].renderPopout();
+                  await ui[tab].popout.detachWindow();
+                }
+                return;
+              }
               if (!state.delete(tab)) state.add(tab);
               this.#cancelClosingFade(tab);
               this.#savePanelStates();
@@ -676,9 +1022,20 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
       entry.style.setProperty("--advanced-interface-tab-actions-width", `${controls.children.length * 32}px`);
       for (const control of controls.querySelectorAll("[data-tab-control]")) {
         const pin = control.dataset.tabControl === "Pin";
+        const floating = this.#floatingTabs.has(button.dataset.tab);
         const on = (pin ? this.#pinned : this.#shown).has(button.dataset.tab);
-        if (control.getAttribute("aria-pressed") !== String(on)) control.setAttribute("aria-pressed", String(on));
-        setButtonLabel(control, localize(`Tabs.${pin ? (on ? "Unpin" : "Pin") : (on ? "Hide" : "Show")}`));
+        control.classList.toggle("fa-xmark", floating && pin);
+        control.classList.toggle("fa-arrow-up-right-from-square", floating && !pin);
+        control.classList.toggle("fa-thumbtack", !floating && pin);
+        if (floating) {
+          control.removeAttribute("aria-pressed");
+          control.classList.remove("fa-eye", "fa-eye-slash");
+          setButtonTooltip(control, game.i18n.localize(pin ? "Close" : "APPLICATION.ACTIONS.Detach"));
+        } else {
+          if (control.getAttribute("aria-pressed") !== String(on)) control.setAttribute("aria-pressed", String(on));
+          setButtonTooltip(control, localize(`Tabs.${pin ? (on ? "Unpin" : "Pin") : (on ? "Hide" : "Show")}`));
+          if (!pin) setVisibilityIcon(control, !on);
+        }
         if (game.tooltip?.element === control) game.tooltip.activate(control, {text: control.dataset.tooltip});
       }
       entry.classList.toggle("advanced-interface-always-shown", this.#shown.has(button.dataset.tab));
@@ -774,6 +1131,9 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
     }
     this.element.classList.toggle("advanced-interface-has-bottom-row",
       entries.some(entry => entryRow(entry) === "bottom"));
+    for (const [tab, position] of this.#floatingTabs) {
+      if (tab !== this.#dragVisual?.tab) this.#positionFloatingTab(tab, position);
+    }
     decorateIconButtons(menu);
     for (const container of [navigation, content]) {
       if (this.#scrollContainers.has(container)) continue;
@@ -785,23 +1145,6 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
     }
     for (const tab of automaticallyClosed) this.#notifyTab(tab, false);
     if (automaticallyClosed.length && !this.#openTabs.size) this.collapse();
-  }
-
-  async #openDraggedPopout(tab, point, anchor) {
-    let app = tab === "settings" ? detachedSettingsMenu() : undefined;
-    if (!app) {
-      await ui[tab].renderPopout();
-      app = ui[tab].popout;
-    }
-    const header = app?.element?.querySelector(":scope > .window-header");
-    if (!header || !anchor) throw new Error(`Advanced Interface | Cannot position dragged "${tab}" popout.`);
-    const rect = header.getBoundingClientRect();
-    const scale = rect.height / header.offsetHeight || 1;
-    app.setPosition({
-      left: app.position.left + point.x - rect.left - anchor.x * scale,
-      top: app.position.top + point.y - rect.top - anchor.y * scale
-    });
-    app.bringToFront();
   }
 
   #notifyTab(tab, active) {

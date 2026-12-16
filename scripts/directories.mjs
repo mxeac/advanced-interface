@@ -1,6 +1,8 @@
 import {decorateCompendiumIcons, decorateDocumentIcons, decorateFolderIcons, decoratePlaceableRowIcons, decoratePlaceableSearchIcons} from "./interface-components.mjs";
 import {AdvancedSidebar} from "./sidebar.mjs";
-import {createButton, createIcon, isManagedSidebarTab, localize, setButtonLabel, sidebarDocuments} from "./helper.mjs";
+import {createNavigationToggle, selectNavigationToken} from "./actor-navigation.mjs";
+import {createButton, createIcon, isManagedSidebarTab, localize, reportError, setButtonTooltip, setDisclosureTooltip,
+  sidebarDocuments} from "./helper.mjs";
 
 Hooks.on("renderCompendiumDirectory", (app, element) => {
   decorateCompendiumIcons(element);
@@ -30,7 +32,7 @@ Hooks.on("renderCompendiumDirectory", (app, element) => {
     button.disabled = !game.user.isGM;
     button.addEventListener("dblclick", event => event.stopPropagation());
     icons.append(button);
-    card.style.setProperty("--advanced-interface-pack-status-width", `${icons.children.length * 40}px`);
+    card.style.setProperty("--advanced-interface-pack-status-width", `${icons.children.length * 32}px`);
   }
   if (!(ui.sidebar instanceof AdvancedSidebar)) return;
   if (app.isPopout) element.querySelector("button.open-compendium-browser")?.remove();
@@ -45,6 +47,22 @@ function setSearchPlaceholders(element) {
 
 const placeableCountObservers = new WeakSet();
 const collapsedPlaceableGroups = new Set();
+const navigationPlaceableTabs = new WeakSet();
+
+function enablePlaceableTokenNavigation(app, element) {
+  if (navigationPlaceableTabs.has(element)) return;
+  navigationPlaceableTabs.add(element);
+  element.addEventListener("click", event => {
+    if (event.shiftKey || event.target.closest("button")) return;
+    const row = event.target.closest(".placeable-entry.token[data-entry-id]");
+    if (!row || !element.contains(row)) return;
+    const token = app._getPlaceableFromElement(row);
+    if (!token) return;
+    event.stopPropagation();
+    if (!ui.controls.tool?.control) ui.controls.activate({tool: "select"});
+    selectNavigationToken(token).catch(reportError("Placeable Token Navigation"));
+  }, {capture: true});
+}
 
 function addPlaceableGroupShutters(app, element) {
   for (const [index, group] of [...element.querySelectorAll(".placeable-group")].entries()) {
@@ -52,15 +70,17 @@ function addPlaceableGroupShutters(app, element) {
     const list = group.querySelector(":scope > .placeable-directory");
     if (!header || !list || header.querySelector(".advanced-interface-placeable-shutter")) continue;
     const key = JSON.stringify([app.constructor.name, Object.entries(group.dataset).sort()]);
+    const label = header.querySelector(".label")?.textContent.trim() ?? group.dataset.category;
     list.id ||= `${app.id}-group-${index}`;
     const shutter = createButton(element.ownerDocument,
       "ui-control icon fa-solid fa-chevron-up advanced-interface-placeable-shutter", {
-        label: header.querySelector(".label")?.textContent.trim() ?? group.dataset.category
+        label
       });
     shutter.setAttribute("aria-controls", list.id);
     const sync = () => {
       const expanded = !collapsedPlaceableGroups.has(key);
       shutter.setAttribute("aria-expanded", String(expanded));
+      setDisclosureTooltip(shutter, expanded);
       list.hidden = !expanded;
     };
     shutter.addEventListener("click", event => {
@@ -95,6 +115,7 @@ function patchSyntheticViewed(app) {
 
 Hooks.on("renderPlaceableTab", (app, element) => {
   setSearchPlaceholders(element);
+  enablePlaceableTokenNavigation(app, element);
   if (patchSyntheticViewed(app)) app._applyFilters();
   for (const count of element.querySelectorAll(".group-header > .meta")) {
     const normalize = () => {
@@ -194,7 +215,6 @@ function regionRange(app, li, meta) {
     button.addEventListener("dblclick", event => event.stopPropagation());
     return button;
   };
-  range.setAttribute("aria-label", meta.textContent.trim());
   range.append(mark(match[1]), value(match[2], game.i18n.localize("REGION.FIELDS.elevation.bottom.label")),
     mark(","), value(match[3], game.i18n.localize("REGION.FIELDS.elevation.top.label")), mark(match[4]));
   meta.replaceWith(range);
@@ -222,11 +242,18 @@ function decoratePlaceableEntries(app, element) {
     const iconClass = `advanced-interface-placeable-icon ${wallCategoryIcon(group.dataset.category)}`;
     for (const icon of group.querySelectorAll(".advanced-interface-placeable-icon")) icon.className = iconClass;
   }
-  for (const group of element.querySelectorAll(".placeable-group:is([data-author-id], [data-category])")) {
+  for (const group of element.querySelectorAll(".placeable-group")) {
     group.querySelector(":scope > .group-header")?.classList.add("advanced-interface-placeable-bar");
   }
   if (app.collectionName === "tokens") {
-    for (const li of element.querySelectorAll(".placeable-entry.token[data-entry-id]")) placeableThumbnail(app, li);
+    for (const li of element.querySelectorAll(".placeable-entry.token[data-entry-id]")) {
+      placeableThumbnail(app, li);
+      const token = app._getPlaceableFromElement(li);
+      const controls = li.querySelector(":scope > .controls");
+      if (token?.actor && token.isOwner && controls && !controls.querySelector(".advanced-interface-actor-navigation-toggle")) {
+        controls.prepend(createNavigationToggle(li.ownerDocument, token));
+      }
+    }
   }
   for (const li of element.querySelectorAll(".placeable-entry[data-entry-id]")) {
     if (li.querySelector(".advanced-interface-placeable-toggle")) continue;
@@ -258,7 +285,10 @@ function decoratePlaceableEntries(app, element) {
       li.append(controls);
     }
     for (const key of ["hidden", "locked"]) {
-      if (keys.has(key)) controls.append(placeableToggle(app, li, doc, key));
+      if (keys.has(key)) {
+        controls.insertBefore(placeableToggle(app, li, doc, key),
+          controls.querySelector(".advanced-interface-actor-navigation-toggle"));
+      }
     }
   }
 }
@@ -293,7 +323,7 @@ function decorateFolderSorting(app, element) {
     const alphabetical = folder.sorting === "a";
     button.classList.toggle("fa-arrow-down-a-z", alphabetical);
     button.classList.toggle("fa-arrow-down-short-wide", !alphabetical);
-    setButtonLabel(button, game.i18n.localize(alphabetical ? "SIDEBAR.SortModeAlpha" : "SIDEBAR.SortModeManual"));
+    setButtonTooltip(button, game.i18n.localize(alphabetical ? "SIDEBAR.SortModeAlpha" : "SIDEBAR.SortModeManual"));
     button.disabled = !folder.canUserModify(game.user, "update");
   }
 }
@@ -349,7 +379,7 @@ function decoratePrimaryPartyButtons(app, element) {
       entry.append(button);
     }
     const primary = actor === game.actors.party;
-    setButtonLabel(button, game.i18n.localize(primary ? "DND5E.Group.Primary.Remove" : "DND5E.Group.Primary.Set"));
+    setButtonTooltip(button, game.i18n.localize(primary ? "DND5E.Group.Primary.Remove" : "DND5E.Group.Primary.Set"));
     button.setAttribute("aria-pressed", String(primary));
   }
 }
@@ -385,8 +415,7 @@ Hooks.on("renderAbstractSidebarTab", (app, element) => {
   for (const button of buttons) {
     const icon = button.querySelector("i");
     if (!icon) throw new Error("Advanced Interface | Directory creation button is missing its icon.");
-    button.setAttribute("aria-label", button.textContent.trim());
-    button.setAttribute("data-tooltip", "");
+    setButtonTooltip(button, button.textContent.trim());
     button.classList.add("icon", "icon-plus", "advanced-interface-create", ...icon.classList);
     button.replaceChildren();
   }
@@ -407,7 +436,7 @@ function syncPrimaryParty() {
     for (const button of doc.querySelectorAll(".advanced-interface-primary-party-button")) {
       const id = button.closest("[data-entry-id]")?.dataset.entryId;
       const primary = !!party && id === party.id;
-      setButtonLabel(button, game.i18n.localize(primary ? "DND5E.Group.Primary.Remove" : "DND5E.Group.Primary.Set"));
+      setButtonTooltip(button, game.i18n.localize(primary ? "DND5E.Group.Primary.Remove" : "DND5E.Group.Primary.Set"));
       button.setAttribute("aria-pressed", String(primary));
     }
   }

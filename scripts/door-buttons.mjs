@@ -10,15 +10,15 @@ export function registerDoorButtons() {
     async draw() {
       await super.draw();
       if ( this.destroyed ) return this;
-      const s = canvas.dimensions.uiScale;
+      const size = this.controlSize * canvas.dimensions.uiScale;
       this.bg.clear();
       this.border.clear();
-      this.icon.width = this.icon.height = 32 * s;
+      this.icon.width = this.icon.height = size;
       this.icon.position.set(0, 0);
       this.icon.alpha = 0.6;
       this.icon.tint = 0xefe6d8;
       this.icon.roundPixels = true;
-      this.hitArea = new PIXI.Rectangle(0, 0, 32 * s, 32 * s);
+      this.hitArea = new PIXI.Rectangle(0, 0, size, size);
       this.refreshButtonHighlight(false);
       return this;
     }

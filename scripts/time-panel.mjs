@@ -1,5 +1,5 @@
 import {decorateCalendarIcons} from "./interface-components.mjs";
-import {createButton, createIcon, localize, reportError, targetApp} from "./helper.mjs";
+import {createButton, createIcon, localize, reportError, setDisclosureTooltip, targetApp} from "./helper.mjs";
 
 const INCREMENTS = [
   ["1 min.", "minute", 1], ["10 min.", "minute", 10],
@@ -130,9 +130,13 @@ function useDropdownMenu(select) {
   return close;
 }
 
+function daysInMonth(calendar, year, month) {
+  return calendar.isLeapYear(year) ? (month.leapDays ?? month.days) : month.days;
+}
+
 function dateComponents(year, month, day, hour, minute) {
   const calendar = game.time.calendar;
-  const days = calendar.months.values.map(m => calendar.isLeapYear(year) ? (m.leapDays ?? m.days) : m.days);
+  const days = calendar.months.values.map(month => daysInMonth(calendar, year, month));
   if (!Number.isInteger(year) || !Number.isInteger(month) || !days[month]
     || !Number.isInteger(day) || day < 1 || day > days[month]
     || !Number.isInteger(hour) || hour < 0 || hour >= calendar.days.hoursPerDay
@@ -164,11 +168,14 @@ function refreshTimeLabel() {
   if (game.system.id !== "dnd5e") return;
   const calendar = game.time.calendar;
   const {formatters} = game.settings.get("dnd5e", "calendarPreferences");
-  const format = name => calendar.format(undefined, `format${name[0].toUpperCase()}${name.slice(1)}`);
+  const format = name => {
+    const formatter = CONFIG.DND5E.calendar.formatters.find(entry => entry.value === name);
+    if (!formatter) throw new Error(`Unknown dnd5e calendar formatter: ${name}`);
+    return calendar.format(undefined, formatter.formatter);
+  };
   const full = `${format(formatters.date)}, ${format(formatters.time)}`;
   const tab = ui.sidebar?.element?.querySelector('[data-tab="advancedTime"]');
   if (tab) {
-    tab.setAttribute("aria-label", full);
     tab.dataset.advancedInterfaceTooltip = full;
     if (!tab.classList.contains("active")) tab.dataset.tooltip = full;
     const label = tab.querySelector(".advanced-interface-tab-label");
@@ -225,7 +232,7 @@ async function editDateTime() {
         const year = Number(form.elements.year.value) - calendar.years.yearZero;
         const month = calendar.months.values[Number(form.elements.month.value)];
         if (!Number.isInteger(year) || !month) return;
-        form.elements.day.max = calendar.isLeapYear(year) ? (month.leapDays ?? month.days) : month.days;
+        form.elements.day.max = daysInMonth(calendar, year, month);
       };
       form.addEventListener("change", updateDayLimit);
       updateDayLimit();
@@ -264,7 +271,6 @@ export function createTimePanel(UtilityPanel) {
       const back = button(doc, "clock-rotate-left", localize("Time.Back"), () => this.#advance(-1));
       const forward = button(doc, "clock-rotate-left fa-flip-horizontal", localize("Time.Forward"), () => this.#advance(1));
       const increments = doc.createElement("select");
-      increments.setAttribute("aria-label", localize("Time.Increment"));
       INCREMENTS.forEach(([label], index) => increments.add(new Option(label, index, false, index === this.#increment)));
       increments.addEventListener("change", () => { this.#increment = Number(increments.value); });
       this.#closeIncrements?.();
@@ -287,10 +293,12 @@ export function createTimePanel(UtilityPanel) {
       const toggle = button(doc, "angle-up", localize("Time.Calendar"), () => {
         this.#expanded = !this.#expanded;
         toggle.setAttribute("aria-expanded", String(this.#expanded));
+        setDisclosureTooltip(toggle, this.#expanded);
         grid.hidden = !this.#expanded;
       });
       toggle.classList.add("advanced-interface-shutter");
       toggle.setAttribute("aria-expanded", String(this.#expanded));
+      setDisclosureTooltip(toggle, this.#expanded);
       controls.prepend(sundial);
       controls.append(set, toggle);
       grid.hidden = !this.#expanded;
@@ -348,7 +356,7 @@ export function createTimePanel(UtilityPanel) {
       const offset = intercalary ? 0 : ((first.dayOfWeek % weekdayCount) + weekdayCount) % weekdayCount;
       for (let index = 0; index < offset; index++) grid.append(doc.createElement("span"));
       const month = calendar.months.values[this.#month];
-      const count = calendar.isLeapYear(this.#year) ? (month.leapDays ?? month.days) : month.days;
+      const count = daysInMonth(calendar, this.#year, month);
       for (let day = 1; day <= count; day++) {
         const control = button(doc, "", `${title.textContent} ${day}`, async () => {
           if (!game.user.isGM) return;

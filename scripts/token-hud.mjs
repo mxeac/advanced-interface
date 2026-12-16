@@ -1,6 +1,6 @@
 import {decorateIconButtons} from "./interface-components.mjs";
-import {localize} from "./helper.mjs";
-import {getTokenBarColor, getTokenBarMetrics} from "./token-effects.mjs";
+import {getContrastForeground, localize} from "./helper.mjs";
+import {getTokenBarColor, syncTokenHUDPosition} from "./token-effects.mjs";
 
 let barToken = null;
 
@@ -16,30 +16,19 @@ export function registerHUDAutoClose() {
   }, true);
 }
 
-// Keeps HUD button rows below the highlight ring and refreshes its side-mounted resource bars.
+// Keeps HUD button rows below the token and its effects, and refreshes its resource bars.
 export function syncTokenHUDBars() {
   const hud = canvas.tokens?.hud;
   const open = !!hud?.object && hud.element?.isConnected;
   const token = open ? hud.object : null;
   const previous = barToken;
   barToken = token;
-  if ( open ) {
-    const {hudOffset} = getTokenBarMetrics(token);
-    const top = hudOffset + 4;
-    hud.element.style.setProperty("--advanced-interface-hud-rows-top", `calc(100% + ${top}px)`);
-  }
+  if ( open ) syncTokenHUDPosition(token);
   for ( const object of new Set([previous, token]) ) {
-    if ( object && !object.destroyed ) object.renderFlags.set({refreshState: true, refreshBars: true});
+    if ( object && !object.destroyed ) {
+      object.renderFlags.set({refreshState: true, refreshBars: true, refreshEffects: true});
+    }
   }
-}
-
-function getBarForeground(color) {
-  const [red, green, blue] = color.rgb.map(channel => channel <= 0.04045
-    ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
-  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-  const blackContrast = (luminance + 0.05) / 0.05;
-  const whiteContrast = 1.05 / (luminance + 0.05);
-  return blackContrast >= whiteContrast ? "#000000" : "#ffffff";
 }
 
 function ensureTokenHUDBarPlaceholder(attribute) {
@@ -88,7 +77,7 @@ export function refreshTokenHUDBarBackgrounds(document) {
     }
     const color = Color.from(getTokenBarColor(hud.object, index, data));
     input.style.background = color.css;
-    attribute.style.setProperty("--advanced-interface-resource-foreground", getBarForeground(color));
+    attribute.style.setProperty("--advanced-interface-resource-foreground", getContrastForeground(color));
   }
 }
 
@@ -126,7 +115,7 @@ function arrangePlaceableHUD(element) {
     '.control-icon[data-palette="effects"]'
   ] ) append(second, element.querySelector(selector));
   if ( element.id === "token-hud" ) {
-    append(first, element.querySelector(':scope > .col > button[data-palette="levels"]'));
+    append(second, element.querySelector(':scope > .col > button[data-palette="levels"]'));
   }
   // Keep additional token controls after the standard HUD controls.
   for ( const control of element.querySelectorAll(":scope > .col > button, :scope > .col > .attribute:has(input)") ) {
@@ -152,7 +141,7 @@ export function onRenderPlaceableHUDButtons(app, element) {
       button.type = "button";
       button.className = image.className;
       for ( const [key, value] of Object.entries(image.dataset) ) button.dataset[key] = value;
-      button.setAttribute("aria-label", image.dataset.tooltipText ?? image.dataset.statusId);
+      button.removeAttribute("aria-label");
       button.setAttribute("aria-pressed", String(image.classList.contains("active")));
       image.removeAttribute("data-action");
       image.className = "";

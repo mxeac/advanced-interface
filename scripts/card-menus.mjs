@@ -1,5 +1,5 @@
 import {decorateIconButtons} from "./interface-components.mjs";
-import {isManagedSidebarTab, localize, setButtonLabel} from "./helper.mjs";
+import {getContrastForeground, isManagedSidebarTab, localize, setButtonTooltip} from "./helper.mjs";
 
 // Sidebar cards get an Options button; their context menu opens as inline actions in the card's top row.
 const CARD_MENU_ROOTS = "#sidebar, .sidebar-tab, .placeable-tab, #players, .advanced-interface-player-window, .chat-popout";
@@ -148,7 +148,8 @@ function watchCardHeaderTint() {
         context.fillStyle = color;
         context.fillRect(0, 0, 1, 1);
         const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
-        tints.set(color, (0.299 * r + 0.587 * g + 0.114 * b) >= 128 ? "0 0 0" : "255 255 255");
+        const foreground = getContrastForeground(Color.fromRGBvalues(r / 255, g / 255, b / 255));
+        tints.set(color, foreground === "#000000" ? "0 0 0" : "255 255 255");
       }
       if (card.style.getPropertyValue("--advanced-interface-card-header-color") !== color) {
         card.style.setProperty("--advanced-interface-card-header-color", color);
@@ -237,7 +238,7 @@ export function registerCardMenus() {
           const button = root.ownerDocument.createElement("button");
           button.type = "button";
           button.className = "ui-control icon fa-solid fa-ellipsis-vertical advanced-interface-card-menu-button";
-          setButtonLabel(button, localize("Cards.Menu"));
+          setButtonTooltip(button, localize("Cards.Menu"));
           button.setAttribute("aria-expanded", "false");
           button.addEventListener("click", event => {
             event.preventDefault();
@@ -315,7 +316,7 @@ export function registerCardMenus() {
       for (const item of menu.querySelectorAll(".context-item")) {
         item.setAttribute("role", "button");
         item.tabIndex = 0;
-        setButtonLabel(item, item.textContent.trim());
+        setButtonTooltip(item, item.textContent.trim());
         item.addEventListener("keydown", event => {
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();

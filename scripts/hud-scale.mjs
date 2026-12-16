@@ -1,4 +1,5 @@
 import {MODULE_ID, reportError} from "./helper.mjs";
+import {syncTokenHUDBars} from "./token-hud.mjs";
 
 const SETTING = "fixedHUDSize";
 const reportZoomError = reportError("Zoom controls");
@@ -60,6 +61,7 @@ export function stopFixedCanvasControls() {
 
 export function syncHUDScale() {
   const fixed = game.settings.get(MODULE_ID, SETTING);
+  const wasFixed = fixedSizes.hud;
   fixedSizes.hud = fixed;
   fixedSizes.doors = game.settings.get(MODULE_ID, "fixedDoorSize");
   if ( canvas.ready ) {
@@ -82,6 +84,7 @@ export function syncHUDScale() {
     element.style.setProperty("--advanced-interface-hud-width", `${bounds.width / scale}px`);
     element.style.setProperty("--advanced-interface-hud-height", `${bounds.height / scale}px`);
   }
+  if ( (fixed || wasFixed) && canvas.tokens?.hud?.object ) syncTokenHUDBars();
   canvas.advancedCards?.positionHUD();
 }
 
