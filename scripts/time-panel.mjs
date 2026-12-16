@@ -203,11 +203,11 @@ async function editDateTime() {
       for (const entry of context.fields) {
         entry.field = new foundry.data.fields.NumberField({integer: true, required: true, nullable: false});
       }
-      for (const name of ["hour", "minute"]) {
+      for (const [name, label] of [["hour", "Hour"], ["minute", "Minute"]]) {
         context.fields.push({
           classes: "label-top",
           field: new foundry.data.fields.NumberField({integer: true, required: true, nullable: false}),
-          label: localize(`Time.${name}`),
+          label: localize(`Time.${label}`),
           name,
           value: game.time.components[name]
         });
