@@ -24,6 +24,7 @@ function syncAppearance() {
   if (!game.ready) return;
   for (const doc of sidebarDocuments()) syncDocumentColors(doc);
   canvas.tokens?.setAllRenderFlags({refreshState: true});
+  canvas.advancedCards?.refreshSelection();
 }
 
 function watchInterfaceTheme() {
@@ -33,6 +34,7 @@ function watchInterfaceTheme() {
     if (current === theme) return;
     theme = current;
     canvas.tokens?.setAllRenderFlags({refreshState: true});
+    canvas.advancedCards?.refreshSelection();
   });
   observer.observe(document.body, {attributes: true, attributeFilter: ["class"]});
   const interfaceElement = document.getElementById("interface");

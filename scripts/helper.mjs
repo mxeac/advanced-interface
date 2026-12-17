@@ -42,6 +42,13 @@ export const localize = (key, data) => {
   return data === undefined ? game.i18n.localize(fullKey) : game.i18n.format(fullKey, data);
 };
 
+export function hasRelevantChanges(changes, paths) {
+  return Object.keys(foundry.utils.flattenObject(changes)).some(key => {
+    const path = key.split(".").map(part => part.startsWith("-=") ? part.slice(2) : part).join(".");
+    return paths.some(target => path === target || path.startsWith(`${target}.`) || target.startsWith(`${path}.`));
+  });
+}
+
 export function getInterfaceTheme() {
   const classes = document.getElementById("interface")?.classList;
   if (classes?.contains("theme-light")) return "light";

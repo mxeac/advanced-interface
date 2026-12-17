@@ -178,9 +178,9 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
         get: () => this.#openTabs.has(tab)
       });
     }
-    await super._onFirstRender(context, options);
     this.#documentListeners?.abort();
     this.#documentListeners = new this.element.ownerDocument.defaultView.AbortController();
+    await super._onFirstRender(context, options);
     const {signal} = this.#documentListeners;
     this.element.classList.add("advanced-interface");
     this.element.addEventListener("advanced-interface-panel-overflow", event => {
@@ -682,7 +682,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
       let requiredWidth = occupied.reduce((sum, {total}) => sum + total, 0)
         + Math.max(0, occupied.length - 1) * 4;
       if (this.#draggedEntry || availableWidth <= 0 || requiredWidth <= availableWidth) continue;
-      const protectedTab = this.#draggedEntry ? entryKey(this.#draggedEntry) : this.tabGroups.primary;
+      const protectedTab = this.tabGroups.primary;
       const drivingSide = groups.find(({group}) => group.some(entry => entryKey(entry) === protectedTab))?.side;
       const priority = drivingSide === "left" ? ["right", "center", "left"]
         : drivingSide === "right" ? ["left", "center", "right"]
@@ -736,6 +736,8 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
         previewFrame = undefined;
         previewPoint = undefined;
       };
+      const {signal} = this.#documentListeners;
+      signal.addEventListener("abort", cancelPreview, {once: true});
       const dragLocation = event => {
         const navRect = navigation.getBoundingClientRect();
         const scale = navRect.height / navigation.offsetHeight || 1;
@@ -921,7 +923,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
             moveDragVisual(point);
           }
         });
-      });
+      }, {signal});
       navigation.ownerDocument.addEventListener("drop", event => {
         if (!this.#draggedEntry) return;
         cancelPreview();
@@ -958,7 +960,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
         if (tab) this.#raisePanel(tab);
         setPanelSettings({tabOrder: [...this.#tabOrder], tabSides: {...this.#tabSides}, tabRows: {...this.#tabRows}})
           .catch(reportError("Saving tab layout"));
-      });
+      }, {signal});
       navigation.addEventListener("dragend", () => {
         cancelPreview();
         const tab = this.#finishTabDrag(true);

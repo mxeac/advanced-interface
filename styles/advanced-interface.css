@@ -87,15 +87,24 @@
   min-height: 0;
 }
 
+.advanced-interface-stack-sheet .tab[data-tab="configuration"] {
+  padding-top: 8px;
+}
+
 .advanced-interface-stack-sheet .advanced-interface-stack-cards.active {
   flex: 1;
+  gap: 8px;
   overflow: hidden;
   max-height: 60vh;
 }
 
+.advanced-interface-stack-sheet .advanced-interface-card-search {
+  margin-block: 8px;
+}
+
 .advanced-interface-stack-sheet ol[data-cards] {
   flex: 1;
-  min-height: 200px;
+  min-height: 0;
   padding: 0;
   margin: 0;
   overflow-y: auto;
@@ -104,7 +113,7 @@
 .advanced-interface-stack-sheet .advanced-interface-card-columns,
 .advanced-interface-stack-sheet ol[data-cards] > li[data-card-id] {
   display: grid;
-  grid-template-columns: 60px minmax(80px, 1fr) repeat(3, 60px) 60px;
+  grid-template-columns: 56px minmax(80px, 3fr) repeat(3, minmax(56px, 1fr)) 56px;
   gap: 0;
   align-items: center;
   min-width: 0;
@@ -113,14 +122,27 @@
 
 .advanced-interface-stack-sheet.deck .advanced-interface-card-columns,
 .advanced-interface-stack-sheet.deck ol[data-cards] > li[data-card-id] {
-  grid-template-columns: 60px minmax(80px, 1fr) repeat(3, 60px) 60px 60px 60px;
+  grid-template-columns: 56px minmax(80px, 3fr) repeat(3, minmax(56px, 1fr)) 56px 56px 56px;
 }
 
 .advanced-interface-card-columns {
-  font-size: 12px;
-  color: var(--color-text-secondary);
-  border-bottom: 1px solid var(--color-border);
+  font-size: inherit;
   padding-right: var(--advanced-interface-card-scrollbar, 0px) !important;
+}
+
+.advanced-interface-stack-sheet .advanced-interface-card-columns {
+  padding-block: 3px;
+}
+
+.advanced-interface-card-columns > .sort {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.advanced-interface-card-columns .advanced-interface-card-toolbar {
+  justify-content: center;
+  padding: 0;
 }
 
 .advanced-interface-card-columns > :not(.name),
@@ -129,11 +151,15 @@
 }
 
 .advanced-interface-stack-sheet ol[data-cards] > li[data-card-id] {
-  height: auto;
+  height: var(--card-height);
   min-height: 0;
-  margin: 0 0 4px;
+  margin: 0;
   padding: 0;
   flex: 0 0 auto;
+}
+
+.advanced-interface-stack-sheet:not(.advanced-interface-card-gallery) ol[data-cards] {
+  margin-bottom: 0;
 }
 
 .advanced-interface-stack-sheet ol[data-cards] > li[hidden] {
@@ -153,6 +179,11 @@
   margin: 0 auto;
   object-fit: contain;
   border: 0;
+}
+
+.advanced-interface-stack-sheet:not(.advanced-interface-card-gallery) .advanced-interface-card-image img.face {
+  width: calc(var(--card-height) * 2 / 3);
+  height: var(--card-height);
 }
 
 .advanced-interface-card-image button {
@@ -180,9 +211,22 @@
 
 .advanced-interface-stack-sheet ol[data-cards] > li > .name {
   min-width: 0;
-  font-weight: 400;
+  font-weight: bold;
+  text-align: left;
   line-height: 1.3;
   overflow-wrap: anywhere;
+}
+
+.advanced-interface-stack-sheet ol[data-cards] > li > .drawn {
+  display: grid;
+  grid-template-columns: 24px;
+  justify-content: center;
+  justify-items: center;
+  align-items: center;
+}
+
+.advanced-interface-stack-sheet ol[data-cards] > li > .drawn input {
+  margin: 0;
 }
 
 .advanced-interface-stack-sheet ol[data-cards] > li > :is(.faces, .controls) {
@@ -191,8 +235,19 @@
   gap: 2px;
 }
 
+.advanced-interface-stack-sheet ol[data-cards] > li > .controls {
+  padding: 0;
+}
+
 .advanced-interface-stack-sheet ol[data-cards] > li > .faces {
   flex-direction: column;
+  align-items: center;
+  gap: 0;
+}
+
+.advanced-interface-stack-sheet ol[data-cards] > li > .faces button {
+  height: 16px;
+  flex-basis: 16px;
 }
 
 .advanced-interface-stack-sheet ol[data-cards] button {
@@ -208,6 +263,17 @@
   background: transparent;
   border: 0;
   box-shadow: none;
+}
+
+.advanced-interface-stack-sheet:not(.advanced-interface-card-gallery) :is(.advanced-interface-card-columns, .faces, .controls, .drawn) button {
+  font-size: var(--font-size-12);
+}
+
+.advanced-interface-stack-sheet:not(.advanced-interface-card-gallery) :is(.advanced-interface-card-columns, .controls) button {
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  flex-basis: 20px;
 }
 
 .advanced-interface-card-toolbar button {
@@ -289,14 +355,23 @@
   min-width: 0;
 }
 
+.advanced-interface-card-deal label.checkbox:has(input[name="to"]) {
+  margin: 0;
+}
+
+.advanced-interface-card-deal input[type="checkbox"][name="to"] {
+  --checkbox-size: var(--font-size-20);
+  font-size: var(--font-size-14);
+}
+
 @media (max-width: 620px) {
   .advanced-interface-stack-sheet:not(.advanced-interface-card-gallery) ol[data-cards] > li[data-card-id],
   .advanced-interface-stack-sheet:not(.advanced-interface-card-gallery) .advanced-interface-card-columns {
-    grid-template-columns: 60px minmax(65px, 1fr) 60px;
+    grid-template-columns: 56px minmax(65px, 1fr) 56px;
   }
   .advanced-interface-stack-sheet.deck:not(.advanced-interface-card-gallery) ol[data-cards] > li[data-card-id],
   .advanced-interface-stack-sheet.deck:not(.advanced-interface-card-gallery) .advanced-interface-card-columns {
-    grid-template-columns: 60px minmax(65px, 1fr) 60px 60px 60px;
+    grid-template-columns: 56px minmax(65px, 1fr) 56px 56px 56px;
   }
   .advanced-interface-stack-sheet:not(.advanced-interface-card-gallery) ol[data-cards] > li > :is(.type, .suit, .value),
   .advanced-interface-card-columns > :is(.type, .suit, .value) {
@@ -312,7 +387,7 @@
 
 .advanced-interface-card-hud-buttons {
   display: grid;
-  grid-template-columns: repeat(4, 32px);
+  grid-template-columns: repeat(6, 32px);
   grid-auto-rows: 32px;
   gap: 4px;
 }
@@ -351,6 +426,45 @@
 .advanced-interface-card-hud input:is(:hover, :focus) {
   border-color: var(--advanced-interface-hover-color, #4f4fff);
   outline: none;
+}
+
+.advanced-interface-card-level-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 1;
+  display: grid;
+  min-width: 140px;
+  max-width: min(240px, calc(100vw - 8px));
+  max-height: min(240px, 50vh);
+  gap: 2px;
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: 4px;
+  background: var(--advanced-interface-toolbar-color);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 50%);
+}
+
+.advanced-interface-card-level-menu[hidden] {
+  display: none;
+}
+
+.advanced-interface-card-hud .advanced-interface-card-level-menu button {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text-primary);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.advanced-interface-card-hud .advanced-interface-card-level-menu button:is(:hover, :focus-visible, [aria-checked="true"]) {
+  background: var(--advanced-interface-input-highlight, rgb(79 79 255 / 18%));
 }
 
 .advanced-interface-player-hand {
@@ -1061,12 +1175,12 @@ body.detached .advanced-interface-matched-popout:has(> .advanced-interface-panel
 
 .sidebar-tab:not(:where(.compendium-directory)).directory .directory-header .advanced-interface-create.icon-plus::after,
 .advanced-interface-chat-style .folder-header .create-button.icon-plus::after {
-  content: "\e59e";
+  content: "\2b";
   font-family: var(--fa-family-classic);
   font-weight: 900;
   position: absolute;
-  top: 2px;
-  right: 2px;
+  top: 1px;
+  right: 1px;
   font-size: 0.5rem;
   background: black;
   color: var(--color-light-1);

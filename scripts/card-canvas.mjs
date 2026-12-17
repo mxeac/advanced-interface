@@ -1,7 +1,8 @@
-import {MODULE_ID, createButton, localize, reportError} from "./helper.mjs";
+import {MODULE_ID, createButton, getConfiguredColor, getInterfaceTheme, hasRelevantChanges, localize, reportError, setButtonTooltip} from "./helper.mjs";
 import {cardSortOrder, placementsFor, requestCardOperation, registerCardOperations} from "./card-operations.mjs";
 import {decorateIconButtons} from "./interface-components.mjs";
 import {snapCanvasPoint} from "./grid-snapping.mjs";
+import {getHighlightWidth} from "./token-effects.mjs";
 
 const report = reportError("Card canvas");
 
@@ -16,9 +17,11 @@ export function registerCardCanvas() {
     objects = null;
     selected = new Set();
     hud = null;
+    hudAnimation = null;
     generation = 0;
+    refreshFrame = null;
     gesture = null;
-    lastTap = null;
+    lastRightClick = null;
     moveListener = event => this.moveGesture(event);
     upListener = event => this.endGesture(event);
     cancelListener = () => {
@@ -55,8 +58,13 @@ export function registerCardCanvas() {
     }
 
     async _tearDown(options) {
+      this.cancelScheduledRefresh();
       this.generation++;
       this.cancelGesture();
+      for (const object of this.objects?.children ?? []) {
+        foundry.canvas.animation.CanvasAnimation.terminateAnimation(object.rotationAnimation);
+        foundry.canvas.animation.CanvasAnimation.terminateAnimation(object.flipAnimation);
+      }
       this.closeHUD();
       this.selected.clear();
       this.objects = null;
@@ -75,105 +83,279 @@ export function registerCardCanvas() {
       if (this.objects) this.objects.visible = !!game.settings.get(MODULE_ID, "layerDisplay").advancedCards;
     }
 
+    cancelScheduledRefresh() {
+      if (this.refreshFrame !== null) cancelAnimationFrame(this.refreshFrame);
+      this.refreshFrame = null;
+    }
+
+    scheduleRefresh() {
+      if (!this.objects || !canvas.scene || this.refreshFrame !== null) return;
+      const scene = canvas.scene;
+      this.generation++;
+      this.refreshFrame = requestAnimationFrame(() => {
+        this.refreshFrame = null;
+        if (this.objects && canvas.scene === scene) this.refresh().catch(report);
+      });
+    }
+
     async refresh() {
+      this.cancelScheduledRefresh();
       if (!this.objects || !canvas.scene) return;
       if (this.gesture) this.cancelGesture();
       const generation = ++this.generation;
       const scene = canvas.scene;
+      const existing = new Map(this.objects.children.map(object => [object.placement.id, object]));
       const entries = [];
       for (const placement of placementsFor(scene)) {
+        if (scene.levels.size > 1 && canvas.level) {
+          const level = scene.levels.get(placement.level) ?? canvas.inferLevelFromElevation(placement.elevation ?? 0);
+          if (level && level.id !== canvas.level.id) continue;
+        }
         if (placement.hidden && !game.user.isGM) continue;
         const card = fromUuidSync(placement.uuid);
         if (!card || (card.parent?.type === "deck" && card.drawn)) continue;
         const stack = card.parent ?? card;
         const available = card.documentName === "Cards" && placement.faceDown
           ? card.availableCards.toSorted((first, second) => first.sort - second.sort) : [];
-        const source = available.at(-1)?.img ?? card.img;
+        const source = available.at(-1)?.img ?? card.img ?? "icons/svg/card-hand.svg";
         let texture;
-        try {
-          texture = await foundry.canvas.loadTexture(source || "icons/svg/card-hand.svg");
-        } catch (error) {
-          console.warn("Advanced Interface | Could not load card image", source, error);
-          texture = PIXI.Texture.WHITE;
+        const previous = existing.get(placement.id);
+        if (previous?.imageSource === source) texture = previous.targetTexture;
+        else {
+          try {
+            texture = await foundry.canvas.loadTexture(source || "icons/svg/card-hand.svg");
+          } catch (error) {
+            console.warn("Advanced Interface | Could not load card image", source, error);
+            texture = PIXI.Texture.WHITE;
+          }
         }
-        entries.push({placement, card, stack, texture});
+        entries.push({placement, card, stack, texture, source});
       }
       if (generation !== this.generation || !this.objects || scene !== canvas.scene) return;
-      this.objects.removeChildren().forEach(child => child.destroy({children: true}));
+      const ids = new Set(entries.map(entry => entry.placement.id));
+      for (const object of this.objects.children.slice()) {
+        if (ids.has(object.placement.id)) continue;
+        foundry.canvas.animation.CanvasAnimation.terminateAnimation(object.rotationAnimation);
+        foundry.canvas.animation.CanvasAnimation.terminateAnimation(object.flipAnimation);
+        object.destroy({children: true});
+      }
       entries.sort((first, second) => (first.placement.elevation ?? 0) - (second.placement.elevation ?? 0)
         || first.placement.sort - second.placement.sort);
-      for (const {placement, card, stack, texture} of entries) {
-        const object = new PIXI.Container();
-        object.placement = placement;
-        object.card = card;
-        object.position.set(placement.x, placement.y);
-        object.angle = placement.rotation;
-        object.zIndex = placement.sort;
-        object.alpha = placement.hidden ? 0.4 : 1;
-        object.eventMode = "static";
-        object.cursor = stack.isOwner ? "pointer" : "default";
+      let hudNeedsRefresh = false;
+      const animations = [];
+      for (const [index, {placement, card, stack, texture, source}] of entries.entries()) {
+        const previous = existing.get(placement.id);
+        const faceDown = card.documentName === "Cards" ? !!placement.faceDown : card.face === null;
         const width = (stack.width || 2) * scene.grid.size;
         const height = (stack.height || 3) * scene.grid.size;
-        const image = new PIXI.Sprite(texture);
-        image.anchor.set(0.5);
-        image.width = width;
-        image.height = height;
-        object.addChild(image);
+        const rotationChanged = !!previous && previous.placement.rotation !== placement.rotation;
+        const sourceChanged = !!previous && previous.imageSource !== source;
+        const sizeChanged = !!previous && (previous.cardWidth !== width || previous.cardHeight !== height);
+        const flipChanged = !!previous && (previous.faceDown !== faceDown
+          || (previous.flipAnimation && (sourceChanged || sizeChanged)));
+        const from = previous && {
+          angle: previous.angle, faceDown: previous.faceDown, texture: previous.image.texture,
+          width: previous.image.width * width / previous.cardWidth, alpha: previous.image.alpha,
+          hudPosition: previous.rotationHUDPosition ?? previous.flipHUDPosition ?? this.getHUDPosition(placement.id)
+        };
+        if (this.hud?.dataset.cardId === placement.id && previous) {
+          hudNeedsRefresh ||= JSON.stringify(previous.placement) !== JSON.stringify(placement)
+            || previous.card !== card || previous.faceDown !== faceDown || sourceChanged || sizeChanged;
+        }
+        const object = previous ?? new PIXI.Container();
+        if (!previous) {
+          object.eventMode = "static";
+          object.hitArea = new PIXI.Rectangle(-width / 2, -height / 2, width, height);
+          const image = new PIXI.Sprite(texture);
+          image.anchor.set(0.5);
+          object.image = object.addChild(image);
+          object.border = object.addChild(new PIXI.Graphics());
+          object.border.eventMode = "none";
+          object.hover = false;
+          object.on("pointerover", () => {
+            if (!this.active || !(object.card.parent ?? object.card).isOwner) return;
+            object.hover = true;
+            this.refreshSelection();
+          });
+          object.on("pointerout", () => {
+            object.hover = false;
+            this.refreshSelection();
+          });
+          object.on("pointerdown", event => {
+            const {placement, card, cardWidth: width, cardHeight: height} = object;
+            const stack = card.parent ?? card;
+            const texture = object.image.texture;
+            if (!this.active || event.button !== 0 || !stack.isOwner) return;
+            event.stopPropagation();
+            this.lastRightClick = null;
+            const shift = event.shiftKey || event.nativeEvent?.shiftKey;
+            if (!shift && !this.selected.has(placement.id)) this.selected.clear();
+            if (shift && this.selected.has(placement.id)) this.selected.delete(placement.id);
+            else this.selected.add(placement.id);
+            this.refreshSelection();
+            this.openHUD(placement.id);
+            if (placement.locked) {
+              if (card.documentName !== "Cards") return;
+              const preview = this.addChild(new PIXI.Sprite(texture));
+              preview.anchor.set(0.5);
+              preview.width = width;
+              preview.height = height;
+              preview.position.copyFrom(object.position);
+              preview.alpha = 0.6;
+              preview.eventMode = "none";
+              this.gesture = {origin: event.getLocalPosition(this), drawFrom: placement.id, preview,
+                x: object.x, y: object.y, objects: []};
+              this.listenForGesture();
+              return;
+            }
+            this.gesture = {
+              origin: event.getLocalPosition(this),
+              objects: this.controlled.filter(entry => !entry.placement.locked).map(entry => ({object: entry, x: entry.x, y: entry.y}))
+            };
+            this.listenForGesture();
+          });
+          object.on("rightclick", event => {
+            const {placement, card} = object;
+            const stack = card.parent ?? card;
+            if (!this.active || !stack.isOwner) return;
+            event.stopPropagation();
+            const now = performance.now();
+            if (this.lastRightClick?.id === placement.id && now - this.lastRightClick.time < 350) {
+              this.lastRightClick = null;
+              this.closeHUD();
+              card.sheet.render({force: true}).catch(report);
+              return;
+            }
+            this.lastRightClick = {id: placement.id, time: now};
+            this.selected.clear();
+            this.selected.add(placement.id);
+            this.refreshSelection();
+            this.openHUD(placement.id);
+          });
+          this.objects.addChild(object);
+        }
+        object.placement = placement;
+        object.card = card;
+        object.faceDown = faceDown;
+        object.imageSource = source;
+        object.targetTexture = texture;
+        object.position.set(placement.x, placement.y);
+        object.zIndex = placement.sort;
+        object.alpha = placement.hidden ? 0.4 : 1;
+        object.cursor = stack.isOwner ? "pointer" : "default";
         object.cardWidth = width;
         object.cardHeight = height;
-        object.border = object.addChild(new PIXI.Graphics());
-        object.on("pointerdown", event => {
-          if (!this.active || event.button !== 0 || !stack.isOwner) return;
-          event.stopPropagation();
-          const shift = event.shiftKey || event.nativeEvent?.shiftKey;
-          if (!shift && !this.selected.has(placement.id)) this.selected.clear();
-          if (shift && this.selected.has(placement.id)) this.selected.delete(placement.id);
-          else this.selected.add(placement.id);
-          this.refreshSelection();
-          this.openHUD(placement.id);
-          if (placement.locked) {
-            if (card.documentName !== "Cards") return;
-            const preview = this.addChild(new PIXI.Sprite(texture));
-            preview.anchor.set(0.5);
-            preview.width = width;
-            preview.height = height;
-            preview.position.copyFrom(object.position);
-            preview.alpha = 0.6;
-            preview.eventMode = "none";
-            this.gesture = {origin: event.getLocalPosition(this), drawFrom: placement.id, preview,
-              x: object.x, y: object.y, objects: []};
-            this.listenForGesture();
-            return;
-          }
-          this.gesture = {
-            origin: event.getLocalPosition(this),
-            objects: this.controlled.filter(entry => !entry.placement.locked).map(entry => ({object: entry, x: entry.x, y: entry.y}))
-          };
-          this.listenForGesture();
-        });
-        object.on("rightclick", event => {
-          if (!this.active || !stack.isOwner) return;
-          event.stopPropagation();
-          this.selected.clear();
-          this.selected.add(placement.id);
-          this.refreshSelection();
-          this.openHUD(placement.id);
-        });
-        object.on("pointertap", event => {
-          if (!this.active || event.button !== 0) return;
-          const now = performance.now();
-          if (this.lastTap?.id === placement.id && now - this.lastTap.time < 350) {
-            this.lastTap = null;
-            card.sheet.render({force: true}).catch(report);
-          } else this.lastTap = {id: placement.id, time: now};
-        });
-        this.objects.addChild(object);
+        object.hitArea.width = width;
+        object.hitArea.height = height;
+        object.hitArea.x = -width / 2;
+        object.hitArea.y = -height / 2;
+        if (!object.rotationAnimation && !rotationChanged) object.angle = placement.rotation;
+        if (!object.flipAnimation && !flipChanged) {
+          if (object.image.texture !== texture) object.image.texture = texture;
+          object.image.width = width;
+          object.image.height = height;
+        }
+        this.objects.setChildIndex(object, index);
+        if (rotationChanged || flipChanged) animations.push({object, from, rotationChanged, flipChanged});
       }
-      const ids = new Set(entries.map(entry => entry.placement.id));
       for (const id of this.selected) if (!ids.has(id)) this.selected.delete(id);
       this.refreshSelection();
-      if (this.hud) this.openHUD(this.hud.dataset.cardId);
+      if (this.hud && !ids.has(this.hud.dataset.cardId)) this.closeHUD();
+      else if (hudNeedsRefresh) this.openHUD(this.hud.dataset.cardId);
+      else if (this.hud && !this.hudAnimation) this.positionHUD();
       this.objects.visible = this.active || !!game.settings.get(MODULE_ID, "layerDisplay").advancedCards;
+      for (const {object, from, rotationChanged, flipChanged} of animations) {
+        if (rotationChanged) this.animateRotation(object, from.angle, from.hudPosition).catch(report);
+        if (flipChanged) this.animateFlip(object, from).catch(report);
+      }
+    }
+
+    async animateFlip(object, previous) {
+      const image = object.image;
+      const texture = object.targetTexture ?? image.texture;
+      const swap = previous.faceDown !== object.faceDown || previous.texture.baseTexture !== texture.baseTexture;
+      const animation = foundry.canvas.animation.CanvasAnimation;
+      const previousAnimation = object.flipAnimation;
+      const name = object.flipAnimation = Symbol("Advanced Interface card flip");
+      animation.terminateAnimation(previousAnimation);
+      object.flipHUDPosition = previous.hudPosition;
+      try {
+        if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        image.texture = previous.texture;
+        image.width = previous.width;
+        image.height = object.cardHeight;
+        image.alpha = previous.alpha ?? 1;
+        if (swap) {
+          const collapsed = await animation.animate([
+            {parent: image, attribute: "width", to: 0},
+            {parent: image, attribute: "alpha", to: 0}
+          ], {name, duration: 250, easing: "easeInOutCosine"});
+          if (!collapsed || object.destroyed) return;
+        }
+        image.texture = texture;
+        image.width = swap ? 0 : previous.width;
+        image.height = object.cardHeight;
+        image.alpha = swap ? 0 : previous.alpha ?? 1;
+        await animation.animate([
+          {parent: image, attribute: "width", to: object.cardWidth},
+          {parent: image, attribute: "alpha", to: 1}
+        ], {name, duration: 250, easing: "easeInOutCosine"});
+      } finally {
+        if (!object.destroyed && object.flipAnimation === name) {
+          image.texture = texture;
+          image.width = object.cardWidth;
+          image.height = object.cardHeight;
+          image.alpha = 1;
+          delete object.flipAnimation;
+          delete object.flipHUDPosition;
+          this.positionHUD({animate: true});
+        }
+      }
+    }
+
+    async animateRotation(object, from, hudPosition) {
+      const target = object.placement.rotation;
+      let delta = ((target - from + 180) % 360 + 360) % 360 - 180;
+      if (delta === -180 && (target === 90 || target === 180)) delta = 180;
+      const animation = foundry.canvas.animation.CanvasAnimation;
+      const velocity = object.rotationAnimation ? object.rotationVelocity ?? 0 : 0;
+      const previousAnimation = object.rotationAnimation;
+      const name = object.rotationAnimation = Symbol("Advanced Interface card rotation");
+      animation.terminateAnimation(previousAnimation);
+      if (!delta || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        object.angle = target;
+        object.rotationVelocity = 0;
+        delete object.rotationAnimation;
+        delete object.rotationHUDPosition;
+        this.positionHUD({animate: true});
+        return;
+      }
+      object.angle = from;
+      object.rotationHUDPosition = hudPosition ?? this.getHUDPosition(object.placement.id);
+      const duration = Math.abs(delta) / 90 * 250;
+      const slope = velocity * duration / delta;
+      // Preserve angular velocity when retargeting, then ease to a stop at the new orientation.
+      const easing = velocity ? progress => (slope - 2) * progress ** 3
+        + (3 - 2 * slope) * progress ** 2 + slope * progress : animation.easeInOutCosine;
+      const completed = await animation.animate([
+        {parent: object, attribute: "angle", from, to: from + delta}
+      ], {
+        name, duration, easing,
+        ontick: (_elapsed, state) => {
+          const progress = Math.min(state.time / duration, 1);
+          const rate = velocity ? 3 * (slope - 2) * progress ** 2 + 2 * (3 - 2 * slope) * progress + slope
+            : Math.PI / 2 * Math.sin(Math.PI * progress);
+          object.rotationVelocity = delta * rate / duration;
+          this.positionHUD();
+        }
+      });
+      if (!object.destroyed && object.rotationAnimation === name) {
+        if (completed) object.angle = target;
+        object.rotationVelocity = 0;
+        delete object.rotationAnimation;
+        delete object.rotationHUDPosition;
+        this.positionHUD({animate: true});
+      }
     }
 
     get controlled() {
@@ -181,10 +363,20 @@ export function registerCardCanvas() {
     }
 
     refreshSelection() {
+      const theme = getInterfaceTheme();
+      const radius = 4 * (game.settings.get(MODULE_ID, "fixedHUDSize")
+        ? Math.max(canvas.dimensions.uiScale, 1 / canvas.stage.scale.x) : canvas.dimensions.uiScale);
+      const width = getHighlightWidth(canvas.dimensions.size, canvas.dimensions.size);
       for (const object of this.objects?.children ?? []) {
         object.border.clear();
-        if (this.selected.has(object.placement.id)) object.border.lineStyle(3 / canvas.stage.scale.x, 0xffd166)
-          .drawRect(-object.cardWidth / 2, -object.cardHeight / 2, object.cardWidth, object.cardHeight);
+        if (!this.active) object.hover = false;
+        if (!this.selected.has(object.placement.id) && !object.hover) continue;
+        const colorKey = object.hover ? "tokenRingHoverColor" : "tokenRingActiveColor";
+        object.border.lineStyle({
+          width,
+          color: Number(getConfiguredColor(colorKey, theme)), alignment: 0
+        })
+          .drawRoundedRect(-object.cardWidth / 2, -object.cardHeight / 2, object.cardWidth, object.cardHeight, radius + width);
       }
     }
 
@@ -306,13 +498,13 @@ export function registerCardCanvas() {
           return;
         }
         requestCardOperation("transfer", {sceneId, ids: objects.map(entry => entry.id), ...target})
-          .catch(error => { report(error); this.refresh(); });
+          .catch(error => { report(error); this.refresh().catch(report); });
         return;
       }
       this.cancelGesture(false);
       (async () => {
         for (const entry of objects) if (entry.moved) await requestCardOperation("move", {sceneId, ...entry});
-      })().catch(error => { report(error); this.refresh(); });
+      })().catch(error => { report(error); this.refresh().catch(report); });
     }
 
     listenForGesture() {
@@ -356,60 +548,178 @@ export function registerCardCanvas() {
         })().catch(report);
       });
       buttons.append(elevation);
-      const actions = [
-        ["front", "fa-bring-forward", "BringToFront"], ["back", "fa-send-backward", "SendToBack"],
-        ["rotate", "fa-rotate-right", "Rotate"],
-        [object.placement.locked ? "unlock" : "lock", object.placement.locked ? "fa-lock" : "fa-lock-open", object.placement.locked ? "Unlock" : "Lock"],
-        ["flip", "fa-arrows-up-down", "Flip"], ["remove", "fa-trash", "Remove"]
-      ];
-      if (object.card.documentName === "Cards" && object.card.type !== "hand") {
-        actions.splice(0, 2, ["sort", "fa-bring-forward", null]);
-        actions.splice(3, 0, ["shuffle", "fa-shuffle", "Shuffle"]);
+      const cardStack = object.card.documentName === "Cards";
+      const faceDown = cardStack ? object.placement.faceDown : object.card.face === null;
+      const levels = game.user.isGM && canvas.scene.levels.size > 1 ? canvas.scene.levels.reverseSorted : [];
+      const levelMenu = levels.length ? document.createElement("div") : null;
+      let levelButton;
+      if (levelMenu) {
+        levelMenu.className = "advanced-interface-card-level-menu";
+        levelMenu.id = `advanced-interface-card-level-menu-${id}`;
+        levelMenu.setAttribute("role", "menu");
+        levelMenu.hidden = true;
+        const currentLevel = canvas.scene.levels.get(object.placement.level)
+          ?? canvas.inferLevelFromElevation(object.placement.elevation ?? 0);
+        for (const level of levels) {
+          const option = document.createElement("button");
+          option.type = "button";
+          option.textContent = level.name;
+          option.setAttribute("role", "menuitemradio");
+          option.setAttribute("aria-checked", String(level.id === currentLevel?.id));
+          option.addEventListener("click", () => {
+            levelMenu.hidden = true;
+            levelButton?.setAttribute("aria-expanded", "false");
+            const selected = [...this.selected];
+            (async () => {
+              for (const id of selected) {
+                await requestCardOperation("level", {sceneId: canvas.scene.id, id, levelId: level.id});
+              }
+            })().catch(report);
+          });
+          levelMenu.append(option);
+        }
+        levelMenu.addEventListener("keydown", event => {
+          if (event.key !== "Escape") return;
+          levelMenu.hidden = true;
+          levelButton?.setAttribute("aria-expanded", "false");
+          levelButton?.focus();
+        });
       }
-      if (game.user.isGM) actions.unshift(["hide", object.placement.hidden ? "fa-eye-slash" : "fa-eye", object.placement.hidden ? "ShowCard" : "HideCard"]);
+      const actions = [
+        ["sort", "fa-bring-forward", null],
+        [object.placement.locked ? "unlock" : "lock", object.placement.locked ? "fa-lock" : "fa-lock-open", object.placement.locked ? "Unlock" : "Lock"],
+        ["settings", "fa-gear", "Settings"],
+        ...(game.user.isGM ? [["hide", object.placement.hidden ? "fa-eye-slash" : "fa-eye", object.placement.hidden ? "ShowCard" : "HideCard"]] : []),
+        ["remove", "fa-trash", "Remove"],
+        ["flip", faceDown ? "fa-cards" : "fa-cards-blank", faceDown ? "TurnFaceUp" : "TurnFaceDown"],
+        ...(cardStack && object.card.type !== "hand" ? [["shuffle", "fa-shuffle", "Shuffle"]] : []),
+        ["rotateLeft", "fa-rotate-left", "RotateLeft"],
+        ["rotateRight", "fa-rotate-right", "RotateRight"],
+        ["reverse", "fa-rotate", "Reverse"],
+        ...(levelMenu ? [["level", "fa-layer-group", "ChangeLevel"]] : [])
+      ];
       for (const [action, icon, key] of actions) {
         const button = createButton(document, `ui-control icon fa-solid ${icon}`, {
           label: key ? localize(`PlayingCards.${key}`) : game.i18n.localize("HUD.ToFrontOrBack"), context: "Card action",
           onClick: async () => {
+            if (action === "level") {
+              levelMenu.hidden = !levelMenu.hidden;
+              button.setAttribute("aria-expanded", String(!levelMenu.hidden));
+              return;
+            }
+            if (levelMenu) {
+              levelMenu.hidden = true;
+              levelButton?.setAttribute("aria-expanded", "false");
+            }
+            if (action === "settings") {
+              object.card.sheet.render({force: true}).catch(report);
+              return;
+            }
             if (action === "sort") {
               const order = cardSortOrder(placementsFor(canvas.scene), this.selected);
               if (order) for (const id of order.ids) await requestCardOperation(order.action, {sceneId: canvas.scene.id, id});
               return;
             }
             for (const selected of [...this.selected]) await requestCardOperation(action, {sceneId: canvas.scene.id, id: selected});
+            const placement = placementsFor(canvas.scene).find(entry => entry.id === id);
+            if (placement) this.refreshHUDState(object, placement);
           }
         });
         button.dataset.cardAction = action;
-        const state = action === "flip" ? object.card.documentName === "Cards" ? object.placement.faceDown : object.card.face === null
+        if (action === "level") {
+          levelButton = button;
+          button.setAttribute("aria-expanded", "false");
+          button.setAttribute("aria-haspopup", "menu");
+          button.setAttribute("aria-controls", levelMenu.id);
+        }
+        const state = action === "flip" ? faceDown
           : action === "hide" ? object.placement.hidden : ["lock", "unlock"].includes(action) ? object.placement.locked : undefined;
         if (state !== undefined) button.setAttribute("aria-pressed", String(state));
         buttons.append(button);
       }
       hud.append(buttons);
+      if (levelMenu) hud.append(levelMenu);
       document.body.append(hud);
       this.hud = hud;
+      this.refreshHUDState(object);
+      const coreControls = new Set(buttons.children);
+      Hooks.callAll("renderAdvancedInterfaceCardHUD", this, buttons, object);
+      buttons.append(...[...buttons.children].filter(control => !coreControls.has(control)));
       this.positionHUD();
       decorateIconButtons(hud);
     }
 
-    positionHUD() {
+    refreshHUDState(object, placement = object.placement) {
+      if (this.hud?.dataset.cardId !== placement.id) return;
+      const rotation = Math.normalizeDegrees(placement.rotation ?? 0);
+      for (const [action, angle, key] of [
+        ["rotateLeft", 270, "RotateLeft"], ["rotateRight", 90, "RotateRight"], ["reverse", 180, "Reverse"]
+      ]) {
+        const button = this.hud.querySelector(`[data-card-action="${action}"]`);
+        if (!button) continue;
+        const active = rotation === angle;
+        button.setAttribute("aria-pressed", String(active));
+        setButtonTooltip(button, localize(`PlayingCards.${active ? "ReturnUpright" : key}`));
+      }
+      const flip = this.hud.querySelector('[data-card-action="flip"]');
+      if (flip) {
+        const faceDown = object.card.documentName === "Cards" ? !!placement.faceDown : object.card.face === null;
+        flip.classList.toggle("fa-cards", faceDown);
+        flip.classList.toggle("fa-cards-blank", !faceDown);
+        flip.setAttribute("aria-pressed", String(faceDown));
+        setButtonTooltip(flip, localize(`PlayingCards.${faceDown ? "TurnFaceUp" : "TurnFaceDown"}`));
+      }
+      decorateIconButtons(this.hud);
+    }
+
+    getHUDPosition(id) {
+      if (this.hud?.dataset.cardId !== id) return;
+      const {left, top} = this.hud.getBoundingClientRect();
+      return {left: `${left}px`, top: `${top}px`};
+    }
+
+    positionHUD({animate = false} = {}) {
       if (!this.hud) return;
       const object = this.objects?.children.find(entry => entry.placement.id === this.hud.dataset.cardId);
       if (!object) return this.closeHUD();
+      const previousTop = animate ? this.hud.getBoundingClientRect().top : undefined;
+      this.hudAnimation?.cancel();
+      this.hudAnimation = null;
+      const heldPosition = object.rotationHUDPosition ?? object.flipHUDPosition;
+      if (heldPosition) {
+        this.hud.style.left = heldPosition.left;
+        this.hud.style.top = heldPosition.top;
+        return;
+      }
       const bounds = object.getBounds();
       const rect = canvas.app.view.getBoundingClientRect();
       const zoom = canvas.stage.scale.x;
+      const bottom = bounds.y + bounds.height;
       const scale = zoom * (game.settings.get(MODULE_ID, "fixedHUDSize")
         ? Math.max(canvas.dimensions.uiScale, 1 / zoom) : canvas.dimensions.uiScale);
-      const width = 140 * scale;
-      const height = 68 * scale;
+      const width = this.hud.offsetWidth * scale;
+      const height = this.hud.offsetHeight * scale;
       this.hud.style.transform = `scale(${scale})`;
       this.hud.style.left = `${Math.max(4, Math.min(innerWidth - width - 4, bounds.x + rect.left + bounds.width / 2 - width / 2))}px`;
-      this.hud.style.top = `${Math.max(4, Math.min(innerHeight - height - 4, bounds.y + rect.top + bounds.height + 8 * scale))}px`;
+      this.hud.style.top = `${Math.max(4, Math.min(innerHeight - height - 4, bottom + rect.top + 4 * scale))}px`;
+      if (animate && Math.abs(parseFloat(this.hud.style.top) - previousTop) > 0.01
+        && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const animation = this.hudAnimation = this.hud.animate([
+          {top: `${previousTop}px`}, {top: this.hud.style.top}
+        ], {duration: 250, easing: "ease-out"});
+        animation.onfinish = () => {
+          if (this.hudAnimation === animation) this.hudAnimation = null;
+        };
+      }
     }
 
-    closeHUD() { this.hud?.remove(); this.hud = null; }
-    _onClickLeft() { this.selected.clear(); this.refreshSelection(); this.closeHUD(); }
+    closeHUD() {
+      this.hudAnimation?.cancel();
+      this.hudAnimation = null;
+      this.hud?.remove();
+      this.hud = null;
+    }
+    _onClickLeft() { this.lastRightClick = null; this.selected.clear(); this.refreshSelection(); this.closeHUD(); }
     _onClickRight() { this._onClickLeft(); }
     _onDismissKey() { this._onClickLeft(); return true; }
     _onSelectAllKey() {
@@ -441,19 +751,44 @@ export function registerCardCanvas() {
   Hooks.on("dropCanvasData", (_canvas, data) => {
     if (!["Card", "Cards"].includes(data.type)) return;
     const point = snapCanvasPoint(data, {shiftKey: game.keyboard.isModifierActive("SHIFT")});
-    requestCardOperation("place", {uuid: data.uuid, sceneId: canvas.scene.id, ...point})
+    requestCardOperation("place", {uuid: data.uuid, sceneId: canvas.scene.id, levelId: canvas.level?.id, ...point})
       .then(() => canvas.advancedCards.activate()).catch(report);
     return false;
   });
-  for (const event of ["updateScene", "createCard", "updateCard", "deleteCard", "updateCards", "deleteCards"]) {
-    Hooks.on(event, () => canvas.advancedCards?.refresh().catch(report));
+  const refreshForScene = (scene, changes) => {
+    if (scene !== canvas.scene || !hasRelevantChanges(changes, [`flags.${MODULE_ID}.cardPlacements`, "grid", "levels"])) return;
+    canvas.advancedCards?.scheduleRefresh();
+  };
+  const refreshForCard = document => {
+    const scene = canvas.scene;
+    if (!scene) return;
+    const stack = document.parent ?? document;
+    if (!placementsFor(scene).some(placement => placement.uuid === document.uuid || placement.uuid === stack.uuid
+      || (document.documentName === "Cards" && placement.uuid.startsWith(`${document.uuid}.Card.`)))) return;
+    canvas.advancedCards?.scheduleRefresh();
+  };
+  Hooks.on("updateScene", refreshForScene);
+  for (const event of ["createCard", "updateCard", "deleteCard", "updateCards", "deleteCards"]) {
+    Hooks.on(event, refreshForCard);
   }
   Hooks.on("canvasPan", () => { canvas.advancedCards?.positionHUD(); canvas.advancedCards?.refreshSelection(); });
   document.addEventListener("pointerdown", event => {
-    if (!event.target.closest("#board, .advanced-interface-card-hud")) canvas.advancedCards?.closeHUD();
+    const layer = canvas.advancedCards;
+    if (event.target.closest(".advanced-interface-card-hud")) {
+      if (layer) layer.lastRightClick = null;
+      return;
+    }
+    if (!event.target.closest("#board")) {
+      if (layer) layer.lastRightClick = null;
+      layer?.closeHUD();
+    }
   });
   Object.assign(game.modules.get(MODULE_ID).api.cards, {
-    place: (card, data) => requestCardOperation("place", {sceneId: canvas.scene?.id, ...data, uuid: card.uuid}),
+    place: (card, data = {}) => {
+      const scene = game.scenes.get(data.sceneId ?? canvas.scene?.id);
+      return requestCardOperation("place", {...data, sceneId: scene?.id,
+        levelId: data.levelId ?? (scene === canvas.scene ? canvas.level?.id : scene?.initialLevel?.id), uuid: card.uuid});
+    },
     action: (action, data) => requestCardOperation(action, {sceneId: canvas.scene?.id, ...data}),
     placements: (scene = canvas.scene) => placementsFor(scene)
   });

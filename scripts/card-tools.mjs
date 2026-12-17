@@ -3,44 +3,33 @@ import {requestCardOperation} from "./card-operations.mjs";
 
 const report = reportError("Card tools");
 
-function stackSelect(name, stacks, selected = "") {
-  const select = document.createElement("select");
-  select.name = name;
-  for (const stack of stacks) select.append(new Option(stack.name, stack.id, false, stack.id === selected));
-  select.selectedOptions[0]?.setAttribute("selected", "");
-  return select;
-}
-
 function field(root, key, input) {
-  const group = document.createElement("div");
-  group.className = "form-group";
-  const label = document.createElement("label");
-  label.textContent = localize(`PlayingCards.${key}`);
-  label.append(input);
-  group.append(label);
+  const group = foundry.applications.fields.createFormGroup({
+    label: `ADVANCED_INTERFACE.PlayingCards.${key}`,
+    hint: `ADVANCED_INTERFACE.PlayingCards.${key}Hint`,
+    localize: true,
+    input
+  });
   root.append(group);
+  return group;
 }
 
 export async function layoutCardsDialog(shape = "grid", fromId = "") {
   if (!game.user.isGM || !canvas.scene) throw new Error("A GM viewing a scene is required.");
   if (!["grid", "triangle", "circle"].includes(shape)) throw new Error("Unknown layout shape.");
   const content = document.createElement("div");
-  const {createFormGroup, createSelectInput} = foundry.applications.fields;
+  const {createSelectInput} = foundry.applications.fields;
   const {HTMLRangePickerElement} = foundry.applications.elements;
   const scene = canvas.scene;
   const stacks = game.cards.filter(stack => stack.isOwner);
   const options = stacks.map(stack => ({value: stack.id, label: stack.name, group: stack.typeLabel}));
   const from = stacks.find(stack => stack.id === fromId) ?? stacks.find(stack => stack.type === "deck") ?? stacks[0];
   const group = (key, input, layout) => {
-    const element = createFormGroup({
-      label: `ADVANCED_INTERFACE.PlayingCards.${key}`,
-      hint: `ADVANCED_INTERFACE.PlayingCards.${key}Hint`, localize: true, input
-    });
+    const element = field(content, key, input);
     if (layout) {
       element.dataset.layoutType = layout;
       element.hidden = layout !== shape;
     }
-    content.append(element);
   };
   group("LayoutType", createSelectInput({name: "shape", value: shape, options: [
     {value: "grid", label: localize("PlayingCards.LayoutGrid")},
@@ -82,7 +71,7 @@ export async function layoutCardsDialog(shape = "grid", fromId = "") {
         const fields = button.form.elements;
         const selectedShape = fields.shape.value;
         return {
-          sceneId: scene.id, shape: selectedShape, from: fields.from.value,
+          sceneId: scene.id, levelId: canvas.level?.id, shape: selectedShape, from: fields.from.value,
           count: Number(fields.count.value),
           columns: selectedShape === "grid" ? Number(fields.columns.value) : undefined,
           spacing: size, direction: fields.direction?.value ?? "up", face: fields.face.value
@@ -189,15 +178,22 @@ export function registerCardTools() {
     if (!app.isEditable || element.querySelector(".advanced-interface-canvas-pile")) return;
     const section = element.querySelector('.tab[data-tab="basic"], .tab[data-tab="basics"]') ?? element.querySelector(".window-content");
     if (!section) return;
-    const select = stackSelect(`flags.${MODULE_ID}.canvasPile`, game.cards.filter(stack => stack.type === "pile"), app.document.getFlag(MODULE_ID, "canvasPile"));
-    const none = new Option(game.i18n.localize("COMMON.None"), "", !app.document.getFlag(MODULE_ID, "canvasPile"), !app.document.getFlag(MODULE_ID, "canvasPile"));
-    select.prepend(none);
+    const select = foundry.applications.fields.createSelectInput({
+      name: `flags.${MODULE_ID}.canvasPile`,
+      value: app.document.getFlag(MODULE_ID, "canvasPile") ?? "",
+      options: [{value: "", label: game.i18n.localize("COMMON.None")},
+        ...game.cards.filter(stack => stack.type === "pile").map(stack => ({value: stack.id, label: stack.name}))]
+    });
     select.className = "advanced-interface-canvas-pile";
     field(section, "CanvasPile", select);
   });
   Object.assign(game.modules.get(MODULE_ID).api.cards, {
     scry, layoutDialog: layoutCardsDialog,
-    layout: data => requestCardOperation("layout", {sceneId: canvas.scene?.id, ...data})
+    layout: (data = {}) => {
+      const scene = game.scenes.get(data.sceneId ?? canvas.scene?.id);
+      return requestCardOperation("layout", {...data, sceneId: scene?.id,
+        levelId: data.levelId ?? (scene === canvas.scene ? canvas.level?.id : scene?.initialLevel?.id)});
+    }
   });
   Hooks.on("getCardsContextOptions", (_app, options) => {
     const stackForRow = row => game.cards.get(row.dataset.entryId);

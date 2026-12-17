@@ -332,7 +332,7 @@ export async function executeCardOperation(action, data, user = game.user) {
       await from.updateEmbeddedDocuments("Card", cards.map(card => ({_id: card.id, ...updateData})));
     }
     for (const [index, point] of points.entries()) {
-      await executeCardOperation("place", {sceneId: scene.id, uuid: cards[index].uuid, ...point}, user);
+      await executeCardOperation("place", {sceneId: scene.id, uuid: cards[index].uuid, levelId: data.levelId, ...point}, user);
     }
     return;
   }
@@ -343,10 +343,17 @@ export async function executeCardOperation(action, data, user = game.user) {
     if (card.parent?.type === "deck" && card.drawn) throw new Error("This card has already been drawn.");
     placement = placements.find(entry => entry.uuid === card.uuid);
     if (placement) throw new Error("This card is already on this scene.");
+    const defaultLevel = scene === canvas.scene ? canvas.level : scene.initialLevel ?? scene.levels.contents[0];
+    const levelId = data.levelId ?? defaultLevel?.id;
+    const level = levelId ? scene.levels.get(levelId) : null;
+    if (data.levelId && !level) throw new Error("The selected scene level no longer exists.");
+    if (scene.levels.size && !level) throw new Error("A scene level is required to place this card.");
     placement = {
       id: foundry.utils.randomID(), uuid: card.uuid,
       x: finite(data.x, "x"), y: finite(data.y, "y"),
       rotation: card.rotation ?? 0, sort: Math.max(0, ...placements.map(entry => entry.sort)) + 1,
+      ...(level ? {level: level.id} : {}),
+      elevation: 0,
       hidden: false, locked: false, faceDown: card.face === null
     };
     const allocated = await allocateRegion(scene, card, placement);
@@ -366,7 +373,9 @@ export async function executeCardOperation(action, data, user = game.user) {
       const available = card.availableCards.toSorted((first, second) => first.sort - second.sort);
       const next = placement.faceDown ? available.at(-1) : available[0];
       if (!next) throw new Error("This stack has no available cards.");
+      const level = scene.levels.get(placement.level) ?? canvas.inferLevelFromElevation(placement.elevation ?? 0);
       return executeCardOperation("place", {sceneId: scene.id, uuid: next.uuid,
+        levelId: level?.id ?? (scene === canvas.scene ? canvas.level?.id : undefined),
         x: finite(data.x, "x"), y: finite(data.y, "y")}, user);
     }
     case "shuffle":
@@ -382,7 +391,22 @@ export async function executeCardOperation(action, data, user = game.user) {
       break;
     }
     case "rotate": placement.rotation = (placement.rotation + 90) % 360; break;
+    case "rotateLeft":
+    case "rotateRight":
+    case "reverse": {
+      const rotation = Math.normalizeDegrees(placement.rotation);
+      const target = action === "rotateLeft" ? 270 : action === "rotateRight" ? 90 : 180;
+      placement.rotation = rotation === target ? 0 : target;
+      break;
+    }
     case "elevation": placement.elevation = finite(data.elevation, "elevation"); break;
+    case "level": {
+      if (!user.isGM) throw new Error("Only a GM can change a canvas card's level.");
+      const level = scene.levels.get(data.levelId);
+      if (!level) throw new Error("The selected scene level no longer exists.");
+      placement.level = level.id;
+      break;
+    }
     case "flip":
       if (isStack) { placement.faceDown = !placement.faceDown; break; }
       if (!card.faces.length) throw new Error("This card has no faces.");

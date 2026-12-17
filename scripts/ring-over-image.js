@@ -35,6 +35,7 @@ function isBlankTexture(texture) {
 function createOverlay(mesh) {
     const holder = new PIXI.Container();
     const sprite = new PIXI.Sprite();
+    sprite.once("destroyed", () => pulsingSprites.delete(sprite));
     const mask = new PIXI.Graphics();
     holder.eventMode = "none";
     holder.addChild(sprite, mask);

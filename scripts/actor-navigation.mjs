@@ -1,10 +1,10 @@
-import {MODULE_ID, cloneWithButtonActions, createButton, createIcon, reportError, setButtonTooltip, setDisclosureTooltip,
+import {MODULE_ID, cloneWithButtonActions, createButton, createIcon, hasRelevantChanges, reportError, setButtonTooltip,
   setVisibilityIcon, localize, sidebarDocuments, syncDisclosure} from "./helper.mjs";
 
 const FLAG_KEY = "tokenNavigation";
 const navigationEnabled = token => token.getFlag(MODULE_ID, FLAG_KEY) === true;
 const navigationExpanded = {actors: true, items: true};
-const pendingDirectories = new WeakSet();
+const pendingDirectories = new WeakMap();
 let navigationSelection = 0;
 const navigationApps = tab => tab === "items" ? [ui.items, ui.items?.popout] : [ui.actors, ui.actors?.popout];
 const allNavigationApps = () => [...navigationApps("actors"), ...navigationApps("items")];
@@ -32,7 +32,11 @@ export function refreshActorNavigationVisibility() {
   }
 }
 
-export function refreshActorDirectories() {
+export function refreshActorDirectories(changedActor) {
+  if ( changedActor?.documentName === "Actor"
+    && !canvas.scene?.tokens.some(token => navigationEnabled(token) && token.actorId === changedActor.id)
+    && !allNavigationApps().some(app => app?.element?.querySelector(
+      `.advanced-interface-actor-navigation-entry[data-entry-id="${changedActor.id}"]`)) ) return;
   for ( const app of allNavigationApps() ) {
     if ( app?.rendered ) onRenderNavigationDirectory(app, app.element);
   }
@@ -211,9 +215,7 @@ function createNavigationGroup(app, directory, element) {
       for ( const panel of app.element.querySelectorAll(".advanced-interface-actor-navigation") ) {
         const panelList = panel.querySelector(".advanced-interface-actor-navigation-list");
         const panelShutter = panel.querySelector(".advanced-interface-actor-navigation-shutter");
-        panelShutter?.setAttribute("aria-expanded", String(navigationExpanded[tab]));
-        if ( panelShutter ) setDisclosureTooltip(panelShutter, navigationExpanded[tab]);
-        if ( panelList ) panelList.hidden = !navigationExpanded[tab];
+        if ( panelShutter && panelList ) syncDisclosure(panelShutter, panelList, navigationExpanded[tab]);
       }
     }
   });
@@ -234,18 +236,19 @@ function createNavigationGroup(app, directory, element) {
 
 export function onRenderNavigationDirectory(app, element) {
   if ( canvas.loading && !canvas.ready ) return;
-  const directory = element.querySelector(".directory-list");
-  if ( !directory ) return;
+  if ( !element.querySelector(".directory-list") ) return;
 
   if ( pendingDirectories.has(element) ) return;
-  pendingDirectories.add(element);
-  queueMicrotask(() => {
+  const view = element.ownerDocument.defaultView;
+  const frame = view.requestAnimationFrame(() => {
     pendingDirectories.delete(element);
-    if ( !app.rendered || app.element !== element || !directory.parentElement
-      || (canvas.loading && !canvas.ready) ) return;
+    if ( !app.rendered || app.element !== element || (canvas.loading && !canvas.ready) ) return;
+    const directory = element.querySelector(".directory-list");
+    if ( !directory?.parentElement ) return;
     directory.parentElement.querySelector(":scope > .advanced-interface-actor-navigation")?.remove();
     createNavigationGroup(app, directory, element);
   });
+  pendingDirectories.set(element, {view, frame});
 }
 
 export function onRenderTokenNavigationHUD(app, element) {
@@ -259,26 +262,35 @@ export function onRenderTokenNavigationHUD(app, element) {
   element.querySelector(".col.right")?.append(button);
 }
 
-export function onTokenNavigationChange(changedToken) {
-  refreshActorDirectories();
-  if ( changedToken?.parent === canvas.scene ) {
-    for ( const doc of sidebarDocuments() ) {
-      for ( const button of doc.querySelectorAll(".placeable-entry.token .advanced-interface-actor-navigation-toggle") ) {
-        if ( button.closest(".placeable-entry")?.dataset.entryId === changedToken.id ) {
-          updateNavigationToggle(button, changedToken);
-        }
+export function onTokenNavigationChange(changedToken, changes) {
+  if ( changedToken?.parent !== canvas.scene ) return;
+  if ( changes && !hasRelevantChanges(changes, [
+    "name", "hidden", "actorId", "actorLink", "delta", "level", "elevation", "x", "y", `flags.${MODULE_ID}.${FLAG_KEY}`
+  ]) ) return;
+  if ( navigationEnabled(changedToken) || allNavigationApps().some(app => app?.element?.querySelector(
+    `.advanced-interface-actor-navigation-entry[data-token-id="${changedToken.id}"]`)) ) refreshActorDirectories();
+  for ( const doc of sidebarDocuments() ) {
+    for ( const button of doc.querySelectorAll(".placeable-entry.token .advanced-interface-actor-navigation-toggle") ) {
+      if ( button.closest(".placeable-entry")?.dataset.entryId === changedToken.id ) {
+        updateNavigationToggle(button, changedToken);
       }
     }
   }
   const hud = canvas.tokens?.hud;
   const token = hud?.object?.document;
   const button = hud?.element?.querySelector(".advanced-interface-actor-navigation-toggle");
-  if ( token && button ) updateNavigationToggle(button, token);
+  if ( token === changedToken && button ) updateNavigationToggle(button, token);
 }
 
 export function clearTokenNavigation(view, {nextScene, nextLevel} = {}) {
-  if ( nextScene && nextScene === view.scene && nextLevel ) return;
   for ( const app of allNavigationApps() ) {
+    const element = app?.element;
+    const pending = element && pendingDirectories.get(element);
+    if ( pending ) {
+      pending.view.cancelAnimationFrame(pending.frame);
+      pendingDirectories.delete(element);
+    }
+    if ( nextScene && nextScene === view.scene && nextLevel ) continue;
     app?.element?.querySelector(".advanced-interface-actor-navigation-list")?.replaceChildren();
   }
 }

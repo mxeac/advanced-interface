@@ -1,5 +1,5 @@
 import {decorateIconButtons} from "./interface-components.mjs";
-import {placePlayers, registerFloatingPlayersSetting} from "./players-panel.mjs";
+import {placePlayers} from "./players-panel.mjs";
 import {isGlobalVolumeSetting, watchVolumeIcons} from "./playlists.mjs";
 import {createTimePanel, placeCalendar} from "./time-panel.mjs";
 import {reportError, targetApp} from "./helper.mjs";
@@ -40,7 +40,6 @@ function placeVolumeControls(app = targetApp("advancedVolume", {includeDetached:
 }
 
 export function registerUtilityPanels(Sidebar) {
-  registerFloatingPlayersSetting();
   const Base = foundry.applications.api.HandlebarsApplicationMixin(foundry.applications.sidebar.AbstractSidebarTab);
   class UtilityPanel extends Base {
     static PARTS = {content: {template: "modules/advanced-interface/templates/utility-panel.hbs"}};

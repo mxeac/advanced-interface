@@ -265,7 +265,7 @@ function watchDisabledTooltips() {
     timer = window.setTimeout(() => {
       timer = null;
       if (current === target && target.isConnected) game.tooltip.activate(target);
-    }, game.tooltip.constructor.TOOLTIP_ACTIVATION_MS ?? 500);
+    }, game.tooltip.constructor.TOOLTIP_ACTIVATION_MS);
   };
   document.body.addEventListener("pointermove", event => {
     point = {x: event.clientX, y: event.clientY};

@@ -1,6 +1,6 @@
 import {decorateIconButtons} from "./interface-components.mjs";
 import {panelWidth} from "./sidebar.mjs";
-import {MODULE_ID, createButton, getPanelSetting, localize, reportError, setButtonTooltip, syncDisclosure,
+import {createButton, getPanelSetting, localize, reportError, setButtonTooltip, syncDisclosure,
   setPanelSettings, targetApp} from "./helper.mjs";
 
 const report = reportError("Players panel");
@@ -28,12 +28,7 @@ function addPlayerAvatars(players = ui.players?.element) {
 function activeVideoStream(userId) {
   const webrtc = game.webrtc;
   if (!webrtc?.client || !(webrtc.settings.world.mode & foundry.av.AVSettings.AV_MODES.VIDEO)) return null;
-  let stream;
-  try {
-    stream = webrtc.client.getMediaStreamForUser(userId);
-  } catch {
-    return null;
-  }
+  const stream = webrtc.client.getMediaStreamForUser(userId);
   if (!stream?.getVideoTracks().some(track => track.enabled && (track.readyState === "live"))) return null;
   if (!webrtc.canUserShareVideo(userId)) return null;
   if (userId !== game.userId) {
@@ -46,14 +41,8 @@ function playerAVState(userId, kind) {
   const webrtc = game.webrtc;
   const isSelf = userId === game.userId;
   const audio = kind === "audio";
-  let on = false;
-  let allowed = true;
-  try {
-    on = audio ? webrtc.canUserShareAudio(userId) : webrtc.canUserShareVideo(userId);
-    allowed = audio ? webrtc.canUserBroadcastAudio(userId) : webrtc.canUserBroadcastVideo(userId);
-  } catch {
-    on = false;
-  }
+  const on = !!webrtc && !!(audio ? webrtc.canUserShareAudio(userId) : webrtc.canUserShareVideo(userId));
+  const allowed = !!webrtc && !!(audio ? webrtc.canUserBroadcastAudio(userId) : webrtc.canUserBroadcastVideo(userId));
   const mode = webrtc?.settings.world.mode ?? 0;
   const {AUDIO, VIDEO} = foundry.av.AVSettings.AV_MODES;
   const enabled = !!(mode & (audio ? AUDIO : VIDEO));
@@ -573,10 +562,6 @@ export function placePlayers(app = targetApp("advancedPlayers", {includeDetached
     }
     placeAVControls();
   }
-}
-
-export function registerFloatingPlayersSetting() {
-  game.settings.register(MODULE_ID, FLOATING_SETTING, {scope: "client", config: false, type: Object, default: {}});
 }
 
 Hooks.on("renderPlayers", (app, element) => {

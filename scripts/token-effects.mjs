@@ -13,13 +13,8 @@ const EFFECT_OUTLINE = 2;
 const HUD_ROW_WIDTH = 6 * 32 + 5 * 4;
 let selectionRingTicker = null;
 
-// document.bar1/bar2 are derived once and stay empty if the actor data wasn't ready then, so resolve them live.
-function getBarData(token, key) {
-  return token.document.getBarAttribute(key);
-}
-
 function getVisibleBars(token) {
-  return BAR_KEYS.filter(key => getBarData(token, key)?.max);
+  return BAR_KEYS.filter(key => token.document.getBarAttribute(key)?.max);
 }
 
 // Canvas units per HUD CSS pixel, accounting for HUD scaling.
@@ -90,7 +85,7 @@ function getTokenSizeFactor(width, height) {
   return Math.max(width, height) / canvas.dimensions.size;
 }
 
-function getHighlightWidth(width, height) {
+export function getHighlightWidth(width, height) {
   return HIGHLIGHT_THICKNESS * getTokenSizeFactor(width, height) * canvas.dimensions.uiScale;
 }
 
@@ -322,7 +317,7 @@ export function registerTokenEffects() {
       if ( !this.actor ) return;
       BAR_KEYS.forEach((key, index) => {
         const bar = this.bars[key];
-        const data = getBarData(this, key);
+        const data = this.document.getBarAttribute(key);
         if ( !data?.max ) {
           bar.clear();
           return bar.visible = false;

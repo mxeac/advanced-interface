@@ -97,4 +97,5 @@ Hooks.on("renderTokenHUD", onRenderTokenNavigationHUD);
 Hooks.on("canvasTearDown", clearTokenNavigation);
 Hooks.on("canvasReady", refreshActorDirectories);
 Hooks.on("sightRefresh", refreshActorNavigationVisibility);
-for (const hook of ["createToken", "updateToken", "deleteToken"]) Hooks.on(hook, onTokenNavigationChange);
+for (const hook of ["createToken", "deleteToken"]) Hooks.on(hook, token => onTokenNavigationChange(token));
+Hooks.on("updateToken", (token, changes) => onTokenNavigationChange(token, changes));

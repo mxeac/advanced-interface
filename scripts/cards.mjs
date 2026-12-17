@@ -77,6 +77,30 @@ function renderHandButtons() {
 }
 
 function advancedStackSheet(Base) {
+  class CardSheetMenu extends foundry.prosemirror.ProseMirrorMenu {
+    _onResize([entry]) {
+      const menu = entry.target;
+      if (!menu.clientWidth) return;
+      const fallbacks = new Map(Array.from(menu.querySelectorAll("li[data-action]"), item => [item.dataset.action, item]));
+      const groups = new Map();
+      const weighted = Array.from(menu.querySelectorAll(":scope > li[data-weight], :scope > li > button[data-weight]"))
+        .sort((a, b) => Number(a.dataset.weight) - Number(b.dataset.weight));
+      for (const element of weighted) {
+        const key = element.dataset.menu;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(element);
+        element.hidden = false;
+        fallbacks.get(key).hidden = true;
+      }
+      // Measure the expanded toolbar instead of adding cached widths of already-hidden groups.
+      for (const [key, elements] of groups) {
+        if (menu.scrollWidth <= menu.clientWidth) break;
+        for (const element of elements) element.hidden = true;
+        fallbacks.get(key).hidden = false;
+      }
+    }
+  }
+
   return class extends Base {
     static DEFAULT_OPTIONS = {
       classes: ["advanced-interface-card-sheet", "advanced-interface-stack-sheet"],
@@ -134,7 +158,7 @@ function advancedStackSheet(Base) {
 
     static TABS = {
       sheet: {
-        tabs: [{id: "configuration", icon: "fa-solid fa-gears"}, {id: "cards", icon: "fa-solid fa-id-badge"}],
+        tabs: [{id: "configuration", icon: "fa-solid fa-gears"}, {id: "cards", icon: "fa-solid fa-cards-blank"}],
         initial: "cards", labelPrefix: "ADVANCED_INTERFACE.PlayingCards.Tabs"
       }
     };
@@ -215,6 +239,19 @@ function advancedStackSheet(Base) {
       } catch (error) { report(error); }
     }
 
+    _attachPartListeners(partId, htmlElement, options) {
+      super._attachPartListeners(partId, htmlElement, options);
+      if (partId !== "configuration") return;
+      for (const editor of htmlElement.querySelectorAll("prose-mirror")) {
+        editor.addEventListener("plugins", event => {
+          event.plugins.menu = CardSheetMenu.build(foundry.prosemirror.defaultSchema, {
+            destroyOnSave: editor.hasAttribute("toggled"),
+            onSave: editor.save.bind(editor)
+          });
+        });
+      }
+    }
+
     async _onRender(context, options) {
       await super._onRender(context, options);
       this.element.classList.toggle("advanced-interface-card-gallery", game.settings.get(MODULE_ID, "cardGallery"));
@@ -253,7 +290,7 @@ function advancedStackSheet(Base) {
           {name: "CARD.Play", icon: '<i class="fa-solid fa-circle-play"></i>',
             condition: row => editable() && !!row.querySelector('[data-action="playCard"]'),
             callback: row => row.querySelector('[data-action="playCard"]').click()},
-          {name: "ADVANCED_INTERFACE.PlayingCards.Recall", icon: '<i class="fa-solid fa-recycle"></i>',
+          {name: "ADVANCED_INTERFACE.PlayingCards.Recall", icon: '<i class="fa-solid fa-arrow-rotate-left"></i>',
             condition: row => editable() && (this.document.type === "deck" ? cardForRow(row).drawn : !cardForRow(row).isHome),
             callback: row => game.modules.get(MODULE_ID).api.cards.action("recall", {uuid: cardForRow(row).uuid})},
           {name: "CARDS.ACTIONS.Edit", icon: '<i class="fa-solid fa-pen-to-square"></i>',
@@ -284,7 +321,7 @@ export function registerCards() {
   const {CardDeckConfig, CardHandConfig, CardPileConfig, CardConfig} = foundry.applications.sheets;
   class AdvancedDeckSheet extends advancedStackSheet(CardDeckConfig) {
     static TABS = {sheet: {
-      tabs: [{id: "configuration", icon: "fa-solid fa-gears"}, {id: "cards", icon: "fa-solid fa-id-badge"}],
+      tabs: [{id: "configuration", icon: "fa-solid fa-gears"}, {id: "cards", icon: "fa-solid fa-cards-blank"}],
       initial: "configuration", labelPrefix: "ADVANCED_INTERFACE.PlayingCards.Tabs"
     }};
   }
@@ -355,6 +392,20 @@ export function registerCards() {
   });
   const api = game.modules.get(MODULE_ID).api ??= {};
   api.cards = {getPlayerHand, choosePlayerHand};
+  Hooks.on("renderDialogV2", (_app, html) => {
+    const targets = html.querySelector('.form-group-stacked:has(input[type="checkbox"][name="to"])');
+    if (!targets || !html.querySelector('input[type="checkbox"][name="down"]')) return;
+    html.classList.add("advanced-interface-card-deal");
+    targets.classList.replace("form-group-stacked", "form-group");
+    const modeLabels = {
+      [CONST.CARD_DRAW_MODES.TOP]: localize("PlayingCards.DealFromTop"),
+      [CONST.CARD_DRAW_MODES.BOTTOM]: localize("PlayingCards.DealFromBottom"),
+      [CONST.CARD_DRAW_MODES.RANDOM]: localize("PlayingCards.DealRandomly")
+    };
+    for (const option of html.querySelectorAll('select[name="how"] option')) {
+      if (modeLabels[option.value]) option.textContent = modeLabels[option.value];
+    }
+  });
   Hooks.on("getUserContextOptions", (_app, options) => {
     const userForRow = row => game.users.get(row.dataset.userId);
     options.push({
