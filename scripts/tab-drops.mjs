@@ -16,10 +16,6 @@ function parseDragData(text) {
   }
 }
 
-function readDragData(event) {
-  return parseDragData(event.dataTransfer?.getData("text/plain"));
-}
-
 function acceptedType(app) {
   const {DocumentDirectory, tabs} = foundry.applications.sidebar;
   if (app instanceof DocumentDirectory) return app.documentName;
@@ -70,7 +66,8 @@ export function registerTabDrops() {
   });
   document.addEventListener("drop", event => {
     highlight(null);
-    const app = dropDirectory(event.target.closest?.(TAB_ENTRY), readDragData(event));
+    const data = foundry.applications.ux.TextEditor.implementation.getDragEventData(event);
+    const app = dropDirectory(event.target.closest?.(TAB_ENTRY), data);
     dragData = null;
     if (!app) return;
     event.preventDefault();

@@ -76,6 +76,10 @@ function renderHandButtons() {
   }
 }
 
+function viewCard(card) {
+  new foundry.applications.apps.ImagePopout({src: card.img, uuid: card.uuid, window: {title: card.name}}).render({force: true});
+}
+
 function advancedStackSheet(Base) {
   class CardSheetMenu extends foundry.prosemirror.ProseMirrorMenu {
     _onResize([entry]) {
@@ -131,7 +135,7 @@ function advancedStackSheet(Base) {
         },
         viewCard: function(_event, target) {
           const card = this.document.cards.get(target.closest("[data-card-id]").dataset.cardId);
-          new foundry.applications.apps.ImagePopout({src: card.img, uuid: card.uuid, window: {title: card.name}}).render({force: true});
+          return viewCard(card);
         },
         playCard: async function(_event, target) {
           if (!this.isEditable || this.document.pack) return;
@@ -169,7 +173,6 @@ function advancedStackSheet(Base) {
     async _prepareContext(options) {
       const context = await super._prepareContext(options);
       context.isDeck = this.document.type === "deck";
-      context.isHand = this.document.type === "hand";
       context.isPile = this.document.type === "pile";
       context.canManage = this.isEditable && !this.document.pack;
       return context;
@@ -181,13 +184,12 @@ function advancedStackSheet(Base) {
       part.tab = context.tabs[partId];
       if (partId === "tabs") part.tabClasses = "top-tabs";
       if (partId === "cards") {
-        part.entries = this._prepareCards(sortMode).map(card => ({
+        part.entries = part.cards.map(card => ({
           card, type: card.showFace || context.isDeck ? game.i18n.localize(CONFIG.Card.typeLabels[card.type]) : "",
           suit: card.showFace || context.isDeck ? card.suit : "",
           value: card.showFace || context.isDeck ? card.value : "",
           canPlay: context.canManage && !(context.isDeck && card.drawn),
-          primaryRecall: context.canManage && context.isDeck && card.drawn,
-          canRecall: context.canManage && ((context.isDeck && card.drawn) || !card.isHome)
+          primaryRecall: context.canManage && context.isDeck && card.drawn
         }));
       }
       if (partId === "configuration") {
@@ -283,10 +285,7 @@ function advancedStackSheet(Base) {
         const editable = () => this.isEditable && !this.document.pack;
         new foundry.applications.ux.ContextMenu.implementation(this.element, "li[data-card-id]", [
           {name: "ADVANCED_INTERFACE.PlayingCards.View", icon: '<i class="fa-solid fa-eye"></i>',
-            callback: row => {
-              const card = cardForRow(row);
-              new foundry.applications.apps.ImagePopout({src: card.img, uuid: card.uuid, window: {title: card.name}}).render({force: true});
-            }},
+            callback: row => viewCard(cardForRow(row))},
           {name: "CARD.Play", icon: '<i class="fa-solid fa-circle-play"></i>',
             condition: row => editable() && !!row.querySelector('[data-action="playCard"]'),
             callback: row => row.querySelector('[data-action="playCard"]').click()},

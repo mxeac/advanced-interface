@@ -38,10 +38,7 @@ function getEffectPositions(token, count) {
   const center = token.document.getCenterPoint({x: 0, y: 0});
   const scale = canvas.dimensions.uiScale;
   const size = EFFECT_SIZE * scale;
-  const hud = canvas.tokens?.hud;
-  const rows = hud?.object === token && hud.element?.isConnected
-    ? hud.element.querySelector(".advanced-interface-hud-rows") : null;
-  const hudWidth = rows?.getBoundingClientRect().width / canvas.stage.scale.x || HUD_ROW_WIDTH * scale;
+  const hudWidth = HUD_ROW_WIDTH * scale;
   const outline = EFFECT_OUTLINE * scale;
   const gap = Math.max(0, (hudWidth - EFFECT_COLUMNS * size - 2 * outline) / (EFFECT_COLUMNS - 1));
   const step = size + gap;
