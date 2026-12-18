@@ -10,6 +10,7 @@ import "./combat.mjs";
 import "./directories.mjs";
 import {registerInterfaceComponents} from "./interface-components.mjs";
 import {registerMacroApps} from "./macros.mjs";
+import {registerPipSettings} from "./pip-settings.mjs";
 import {patchPlaylistTimestamps} from "./playlists.mjs";
 import {patchPopoutClose} from "./popouts.mjs";
 import {registerSceneControlTools} from "./scene-controls.mjs";
@@ -51,6 +52,7 @@ Hooks.once("init", () => {
   registerCardCanvas();
   registerCardTools();
   registerColorSettings();
+  registerPipSettings();
   registerTokenEffects();
   registerHUDScale();
   registerHUDAutoClose();

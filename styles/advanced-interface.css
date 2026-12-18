@@ -1,6 +1,7 @@
-#advanced-interface-colors [data-application-part="config"] {
+.advanced-interface-settings [data-application-part="config"] {
   gap: var(--spacer-16);
   margin-right: 0;
+  padding-bottom: 2px;
   padding-right: 0;
   scrollbar-gutter: auto;
 }
@@ -17,6 +18,11 @@
 
 #advanced-interface-colors .advanced-interface-color-fields > input[type="checkbox"] {
   margin: 0;
+}
+
+#advanced-interface-pip-settings .form-group:has(> .form-fields > input[type="checkbox"]) > .form-fields {
+  flex: 0 0 auto;
+  width: auto;
 }
 
 .advanced-interface-card-toolbar {
@@ -617,6 +623,16 @@ body.system-dnd5e .themed.theme-light {
   --advanced-interface-thumbnail-fade: linear-gradient(to right, #000 calc(100% - 16px), transparent);
 }
 
+body {
+  --advanced-interface-hover-fade-duration: 350ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body {
+    --advanced-interface-hover-fade-duration: 0ms;
+  }
+}
+
 #ui-right {
   flex-wrap: nowrap;
 }
@@ -645,6 +661,7 @@ body :is(.advanced-interface-icon-disc, .advanced-interface-hud-image-disc) {
   border-radius: 50%;
   pointer-events: none;
   opacity: 0;
+  transition: opacity var(--advanced-interface-hover-fade-duration);
 }
 
 :is(#sidebar.advanced-interface, .advanced-interface-matched-popout, .advanced-interface-player-window, .chat-popout) :is(
@@ -676,6 +693,12 @@ body :is(.advanced-interface-icon-disc, .advanced-interface-hud-image-disc) {
 
 body .advanced-interface-cutout-button > .advanced-interface-icon-disc {
   background: var(--advanced-interface-disc-color) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body :is(.advanced-interface-icon-disc, .advanced-interface-hud-image-disc) {
+    transition: none;
+  }
 }
 
 body .advanced-interface-cutout-button:not(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible, :active, .active, [aria-pressed="true"], [aria-expanded="true"]) > .advanced-interface-icon-disc {
@@ -881,6 +904,10 @@ body .advanced-interface-badged-button::before {
   grid-area: auto !important;
   translate: none !important;
   transform: translate(var(--advanced-interface-float-x), var(--advanced-interface-float-y)) !important;
+}
+
+#sidebar.advanced-interface > #sidebar-tabs > menu > li.advanced-interface-floating:not(.advanced-interface-floating-closing),
+#sidebar.advanced-interface #sidebar-content > .sidebar-tab.advanced-interface-floating:not(.advanced-interface-floating-closing) {
   opacity: 1 !important;
 }
 
@@ -918,9 +945,13 @@ body .advanced-interface-badged-button::before {
   transition: none !important;
 }
 
-#sidebar.advanced-interface > #sidebar-tabs > menu > li.advanced-interface-pinned,
+#sidebar.advanced-interface > #sidebar-tabs > menu > li:not(.advanced-interface-floating, .advanced-interface-tab-dragging, .advanced-interface-entry-fading, .advanced-interface-tab-returning) {
+  --advanced-interface-tab-transition: opacity var(--advanced-interface-hover-fade-duration);
+  transition: var(--advanced-interface-tab-transition) !important;
+}
+
 #sidebar.advanced-interface #sidebar-content > .sidebar-tab:not(:where(.compendium-directory)).advanced-interface-pinned {
-  transition: opacity var(--ui-fade-delay) var(--ui-fade-duration) !important;
+  transition: opacity var(--advanced-interface-hover-fade-duration) !important;
 }
 
 #sidebar.advanced-interface > #sidebar-tabs > menu > li.advanced-interface-pinned:not(:hover, :has(:focus-visible), :is(.advanced-interface-panel-unmuted, .advanced-interface-drop-target), .advanced-interface-always-shown),
@@ -928,9 +959,37 @@ body .advanced-interface-badged-button::before {
   opacity: var(--ui-fade-opacity);
 }
 
-#sidebar.advanced-interface > #sidebar-tabs > menu > li.advanced-interface-pinned:is(:hover, :has(:focus-visible), :is(.advanced-interface-panel-unmuted, .advanced-interface-drop-target)),
-#sidebar.advanced-interface #sidebar-content > .sidebar-tab:not(:where(.compendium-directory)).advanced-interface-pinned:is(:hover, :has(:focus-visible), .advanced-interface-tab-unmuted) {
-  transition: opacity var(--ui-fade-duration) !important;
+#sidebar.advanced-interface.advanced-interface-pulsing-pips > #sidebar-tabs > menu > li:has(> .notification-pip.active):not(.advanced-interface-floating, .advanced-interface-tab-dragging, .advanced-interface-entry-fading, .advanced-interface-tab-returning) {
+  opacity: 1;
+}
+
+#sidebar.advanced-interface.advanced-interface-pulsing-pips > #sidebar-tabs > menu > li:has(> .notification-pip.active):not(.advanced-interface-floating, .advanced-interface-tab-dragging, .advanced-interface-entry-fading, .advanced-interface-tab-returning) > :not(.notification-pip) {
+  opacity: var(--ui-fade-opacity);
+  transition: var(--advanced-interface-tab-transition);
+}
+
+#sidebar.advanced-interface.advanced-interface-pulsing-pips > #sidebar-tabs > menu > li:has(> .notification-pip.active):not(.advanced-interface-floating, .advanced-interface-tab-dragging, .advanced-interface-entry-fading, .advanced-interface-tab-returning):is(:hover, :has(:focus-visible), .advanced-interface-panel-unmuted, .advanced-interface-drop-target, .advanced-interface-always-shown) > :not(.notification-pip) {
+  opacity: 1;
+}
+
+#sidebar.advanced-interface.advanced-interface-pulsing-pips > #sidebar-tabs > menu > li:has(> .notification-pip.active):not(:hover, :has(:focus-visible), .advanced-interface-floating, .advanced-interface-tab-dragging, .advanced-interface-entry-fading, .advanced-interface-tab-returning, .advanced-interface-panel-unmuted, .advanced-interface-drop-target) > .notification-pip.active {
+  animation: advanced-interface-notification-pulse var(--advanced-interface-pip-pulse-duration, 3s) ease-in-out infinite;
+}
+
+@keyframes advanced-interface-notification-pulse {
+  0%, 100% { opacity: var(--ui-fade-opacity); }
+  50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #sidebar.advanced-interface > #sidebar-tabs > menu > li:not(.advanced-interface-pinned),
+  #sidebar.advanced-interface.advanced-interface-pulsing-pips > #sidebar-tabs > menu > li:not(.advanced-interface-pinned) > :not(.notification-pip) {
+    transition: none !important;
+  }
+
+  #sidebar.advanced-interface.advanced-interface-pulsing-pips > #sidebar-tabs > menu > li > .notification-pip.active {
+    animation: none !important;
+  }
 }
 
 #sidebar.advanced-interface .advanced-interface-tab-actions {
@@ -1002,7 +1061,6 @@ body .advanced-interface-badged-button::before {
 #sidebar.advanced-interface > #sidebar-tabs > menu > li:is(.advanced-interface-panel-unmuted, .advanced-interface-drop-target),
 #sidebar.advanced-interface > #sidebar-tabs > menu > li:has(:focus-visible) {
   opacity: 1;
-  transition: opacity var(--ui-fade-duration);
 }
 
 #sidebar.advanced-interface > #sidebar-tabs button {
@@ -1134,7 +1192,6 @@ body.detached .advanced-interface-matched-popout:has(> .advanced-interface-panel
 #sidebar.advanced-interface #sidebar-content > .sidebar-tab:not(:where(.compendium-directory)):has(:focus-visible),
 #sidebar.advanced-interface #sidebar-content > .sidebar-tab:not(:where(.compendium-directory)).advanced-interface-tab-unmuted {
   opacity: 1;
-  transition: opacity var(--ui-fade-duration);
 }
 
 /* Chromium reserves space for the native clear button even when the search is empty, clipping the placeholder. */
@@ -3164,11 +3221,6 @@ body.detached .advanced-interface-matched-popout:has(> .advanced-interface-panel
   transition: none;
 }
 
-#players #players-expand::before,
-#players #players-expand > .advanced-interface-icon-disc {
-  transition: transform 250ms ease;
-}
-
 #players.expanded #players-expand::before,
 #players.expanded #players-expand > .advanced-interface-icon-disc {
   transform: scaleY(-1);
@@ -3653,11 +3705,6 @@ body:has(#prosemirror-dropdown) #chat-message .editor-menu button.format:focus:n
   margin-inline-start: auto;
 }
 
-.advanced-interface-player-shutter::before,
-.advanced-interface-player-shutter > .advanced-interface-icon-disc {
-  transition: transform 250ms ease;
-}
-
 .advanced-interface-player-shutter[aria-expanded="false"]::before,
 .advanced-interface-player-shutter[aria-expanded="false"] > .advanced-interface-icon-disc {
   transform: scaleY(-1);
@@ -4064,9 +4111,16 @@ body:has(#prosemirror-dropdown) #chat-message .editor-menu button.format:focus:n
   background: transparent !important;
 }
 
-:is(#sidebar.advanced-interface, .sidebar-tab:not(:where(.compendium-directory)).sidebar-popout) .advanced-interface-time-controls > button.advanced-interface-shutter::before,
-:is(#sidebar.advanced-interface, .sidebar-tab:not(:where(.compendium-directory)).sidebar-popout) .advanced-interface-time-controls > button.advanced-interface-shutter > .advanced-interface-icon-disc {
+#players #players-expand::before,
+.advanced-interface-player-shutter::before,
+:is(#sidebar.advanced-interface, .sidebar-tab:not(:where(.compendium-directory)).sidebar-popout) .advanced-interface-time-controls > button.advanced-interface-shutter::before {
   transition: transform 250ms ease;
+}
+
+#players #players-expand > .advanced-interface-icon-disc,
+.advanced-interface-player-shutter > .advanced-interface-icon-disc,
+:is(#sidebar.advanced-interface, .sidebar-tab:not(:where(.compendium-directory)).sidebar-popout) .advanced-interface-time-controls > button.advanced-interface-shutter > .advanced-interface-icon-disc {
+  transition: transform 250ms ease, opacity var(--advanced-interface-hover-fade-duration);
 }
 
 :is(#sidebar.advanced-interface, .sidebar-tab:not(:where(.compendium-directory)).sidebar-popout) .advanced-interface-time-controls > button.advanced-interface-shutter[aria-expanded="true"]::before,
@@ -4108,6 +4162,7 @@ body:has(#prosemirror-dropdown) #chat-message .editor-menu button.format:focus:n
   height: 32px;
   border-radius: 50%;
   color: var(--color-text-primary) !important;
+  transition: background-color var(--advanced-interface-hover-fade-duration);
 }
 
 :is(#sidebar.advanced-interface, .sidebar-tab:not(:where(.compendium-directory)).sidebar-popout) .advanced-interface-calendar-grid > button.advanced-interface-calendar-day:not(:disabled):is(:hover, :focus-visible) {
@@ -5432,6 +5487,7 @@ body #context-menu.advanced-interface-card-actions .context-item > i {
   background: var(--advanced-interface-number-disc);
   pointer-events: none;
   z-index: -1;
+  transition: background-color var(--advanced-interface-hover-fade-duration);
 }
 
 :is(#sidebar.advanced-interface, .sidebar-popout) .combat-tracker-header :is(.advanced-interface-encounter-numbers, .advanced-interface-encounter-cycle) > button:not(.icon):not(:disabled):is(:hover, :focus-visible),
@@ -5476,6 +5532,7 @@ body :is(#sidebar.advanced-interface, .advanced-interface-matched-popout) .comba
   border-radius: 50%;
   background: var(--advanced-interface-effect-disc-color) !important;
   pointer-events: none;
+  transition: background-color var(--advanced-interface-hover-fade-duration);
 }
 
 .advanced-interface-chat-style .combatant .token-effects > .advanced-interface-effect-disc::before {

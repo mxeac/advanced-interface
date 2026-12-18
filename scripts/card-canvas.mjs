@@ -592,15 +592,16 @@ export function registerCardCanvas() {
         ...(game.user.isGM ? [["hide", object.placement.hidden ? "fa-eye-slash" : "fa-eye", object.placement.hidden ? "ShowCard" : "HideCard"]] : []),
         ["remove", "fa-trash", "Remove"],
         ["flip", faceDown ? "fa-cards" : "fa-cards-blank", faceDown ? "TurnFaceUp" : "TurnFaceDown"],
-        ...(cardStack && object.card.type !== "hand" ? [["shuffle", "fa-shuffle", "Shuffle"]] : []),
+        ...(cardStack && object.card.type !== "hand" ? [["shuffle", "fa-shuffle", "CARDS.ACTIONS.Shuffle"]] : []),
         ["rotateLeft", "fa-rotate-left", "RotateLeft"],
         ["rotateRight", "fa-rotate-right", "RotateRight"],
         ["reverse", "fa-rotate", "Reverse"],
-        ...(levelMenu ? [["level", "fa-layer-group", "ChangeLevel"]] : [])
+        ...(levelMenu ? [["level", "fa-layer-group", "HUD.ChangeLevel"]] : [])
       ];
       for (const [action, icon, key] of actions) {
+        const labelKey = key?.includes(".") ? key : key ? `ADVANCED_INTERFACE.PlayingCards.${key}` : "HUD.ToFrontOrBack";
         const button = createButton(document, `ui-control icon fa-solid ${icon}`, {
-          label: key ? localize(`PlayingCards.${key}`) : game.i18n.localize("HUD.ToFrontOrBack"), context: "Card action",
+          label: game.i18n.localize(labelKey), context: "Card action",
           onClick: async () => {
             if (action === "level") {
               levelMenu.hidden = !levelMenu.hidden;

@@ -46,7 +46,7 @@ class ColorSettings extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static DEFAULT_OPTIONS = {
     id: "advanced-interface-colors",
-    classes: ["form"],
+    classes: ["form", "advanced-interface-settings"],
     tag: "form",
     position: {width: 520},
     actions: {
@@ -160,7 +160,6 @@ export function registerColorSettings() {
         scope: "client",
         config: false,
         type: new foundry.data.fields.ColorField({required: true, nullable: false, initial: defaultColor}),
-        default: defaultColor,
         onChange: syncAppearance
       });
       game.settings.register(MODULE_ID, `${settingKey}UsePlayerColor`, {
@@ -178,7 +177,6 @@ export function registerColorSettings() {
     scope: "client",
     config: false,
     type: new foundry.data.fields.AlphaField({required: true, nullable: false, initial: 0.35, step: 0.01}),
-    default: 0.35,
     onChange: syncAppearance
   });
   Hooks.once("ready", () => {

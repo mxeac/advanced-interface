@@ -1,4 +1,4 @@
-import {decorateIconButtons} from "./interface-components.mjs";
+import {decorateIconButtons, ensureHighlightDisc} from "./interface-components.mjs";
 import {getContrastForeground, localize} from "./helper.mjs";
 import {getTokenBarColor, syncTokenHUDPosition} from "./token-effects.mjs";
 
@@ -175,12 +175,7 @@ export function onRenderPlaceableHUDButtons(app, element) {
       const image = button.querySelector("img");
       button.classList.add("advanced-interface-hud-image-button");
       button.style.setProperty("--advanced-interface-hud-image", `url("${image.src}")`);
-      if ( !button.querySelector(":scope > .advanced-interface-hud-image-disc") ) {
-        const disc = element.ownerDocument.createElement("span");
-        disc.className = "advanced-interface-hud-image-disc";
-        disc.setAttribute("aria-hidden", "true");
-        button.append(disc);
-      }
+      ensureHighlightDisc(button, "advanced-interface-hud-image-disc");
     }
     decorateIconButtons(element);
   });

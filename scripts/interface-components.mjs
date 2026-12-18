@@ -50,6 +50,14 @@ function buttonSignature(button) {
   return `${classes(button)}|${icon ? classes(icon) : ""}`;
 }
 
+export function ensureHighlightDisc(element, className = "advanced-interface-icon-disc") {
+  if (element.querySelector(`:scope > .${className}`)) return;
+  const disc = element.ownerDocument.createElement("span");
+  disc.className = className;
+  disc.ariaHidden = "true";
+  element.append(disc);
+}
+
 export function decorateIconButtons(root) {
   const roots = Array.isArray(root) ? root : [root];
   if (!roots.length) return;
@@ -106,12 +114,7 @@ export function decorateIconButtons(root) {
     if (icon !== button && !icon.classList.contains("advanced-interface-cutout-icon")) {
       icon.classList.add("advanced-interface-cutout-icon");
     }
-    if (!button.querySelector(":scope > .advanced-interface-icon-disc")) {
-      const disc = doc.createElement("span");
-      disc.className = "advanced-interface-icon-disc";
-      disc.ariaHidden = "true";
-      button.append(disc);
-    }
+    ensureHighlightDisc(button);
     decoratedButtons.set(button, buttonSignature(button));
   }
 }
@@ -170,12 +173,7 @@ function decorateCardIcons(icons, decorationClass = "advanced-interface-sound-ic
   for (const {icon, ready} of decorations) {
     if (!ready) continue;
     if (decorationClass && !icon.classList.contains(decorationClass)) icon.classList.add(decorationClass);
-    if (!icon.querySelector(":scope > .advanced-interface-icon-disc")) {
-      const disc = icon.ownerDocument.createElement("span");
-      disc.className = "advanced-interface-icon-disc";
-      disc.ariaHidden = "true";
-      icon.append(disc);
-    }
+    ensureHighlightDisc(icon);
   }
 }
 

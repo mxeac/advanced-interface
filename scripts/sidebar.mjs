@@ -38,7 +38,7 @@ export function panelWidth(tab) {
 const DEFAULT_TAB_ORDER = [
   "chat", "advancedNotifications", "combat", "actors", "items", "journal", "tables", "cards",
   "advancedVolume", "advancedPlayers", "advancedTime", "macros", "playlists", "compendium",
-  "settings", "advancedControls", "placeables", "scenes", "dice-so-nice"
+  "settings", "advancedControls", "placeables", "scenes"
 ];
 const DEFAULT_TAB_SIDES = {
   advancedNotifications: "right",
@@ -101,6 +101,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
   #shown = new Set();
   #ignoreClickUntil = 0;
   #closingFades = new Map();
+  #restoringFades = new Map();
   #tabMoves = new Map();
   #returningTabs = new Map();
   #controlTransitions = new WeakMap();
@@ -121,10 +122,11 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
 
   async #resetTabLocations() {
     const sidebar = this.element;
-    const duration = fadeMilliseconds(sidebar, "--ui-fade-duration");
+    const reducedMotion = sidebar.ownerDocument.defaultView.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const duration = reducedMotion ? 0 : fadeMilliseconds(sidebar, "--ui-fade-duration");
     const animations = [];
     this.#cancelTabMoves();
-    for (const tab of this.#closingFades.keys()) this.#cancelClosingFade(tab);
+    this.#cancelAllTabFades();
     for (const tab of this.#returningTabs.keys()) this.#cancelReturningTab(tab);
     const fade = (from, to) => {
       const animation = sidebar.animate([{opacity: from}, {opacity: to}], {duration, fill: "forwards"});
@@ -132,7 +134,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
       return animation.finished;
     };
     try {
-      await fade(1, 0);
+      if (!reducedMotion) await fade(1, 0);
       await Promise.all([
         setPanelSettings({tabOrder: [], tabSides: {}, tabRows: {}, panelStates: {pinned: [], shown: []},
           ...Object.fromEntries(Object.values(DIRECTORY_VISIBILITY).map(({setting}) => [setting, false]))}),
@@ -148,7 +150,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
       this.#shown.clear();
       for (const tab of [...this.#openTabs]) this.closeTab(tab);
       this.#syncPanels();
-      await fade(0, 1);
+      if (!reducedMotion) await fade(0, 1);
     } finally {
       for (const animation of animations) animation.cancel();
     }
@@ -239,7 +241,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
     this.#layoutObserver?.disconnect();
     this.#layoutObserver = undefined;
     this.#layoutMenu = undefined;
-    for (const tab of this.#closingFades.keys()) this.#cancelClosingFade(tab);
+    this.#cancelAllTabFades();
     for (const tab of this.#returningTabs.keys()) this.#cancelReturningTab(tab);
     this.#cancelTabMoves();
     return super._onClose(options);
@@ -275,17 +277,52 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
       this.#pinned.delete(tab);
       this.#shown.delete(tab);
     }
-    this.#cancelClosingFade(tab);
+    this.#cancelTabFades(tab);
     this.#savePanelStates();
     this.#syncPanels();
     this.#hoverTab(tab, false);
   }
 
-  #cancelClosingFade(tab) {
+  #cancelTabFades(tab) {
+    this.#cancelClosingFade(tab);
+    this.#cancelRestoringFade(tab);
+  }
+
+  #cancelAllTabFades() {
+    for (const tab of new Set([...this.#closingFades.keys(), ...this.#restoringFades.keys()])) {
+      this.#cancelTabFades(tab);
+    }
+  }
+
+  #cancelRestoringFade(tab) {
+    const animations = this.#restoringFades.get(tab);
+    if (!animations) return;
+    this.#restoringFades.delete(tab);
+    for (const animation of animations) animation.cancel();
+  }
+
+  #cancelClosingFade(tab, restore = false) {
     const animations = this.#closingFades.get(tab);
     if (!animations) return;
+    const targets = restore ? animations.map(animation => ({
+      element: animation.effect.target,
+      opacity: Number(getComputedStyle(animation.effect.target).opacity)
+    })) : [];
     this.#closingFades.delete(tab);
-    for (const animation of animations) animation.cancel();
+    for (const animation of animations) {
+      animation.effect.target.classList.remove("advanced-interface-floating-closing", "advanced-interface-entry-fading");
+      animation.cancel();
+    }
+    if (!restore || targets.every(({opacity}) => opacity >= 1)) return;
+    const duration = fadeMilliseconds(targets[0].element, "--advanced-interface-hover-fade-duration");
+    if (duration === 0) return;
+    const restoring = targets.map(({element, opacity}) => element.animate(
+      [{opacity}, {opacity: 1}], {duration, easing: "ease"}
+    ));
+    this.#restoringFades.set(tab, restoring);
+    restoring.at(-1).onfinish = () => {
+      if (this.#restoringFades.get(tab) === restoring) this.#restoringFades.delete(tab);
+    };
   }
 
   #cancelReturningTab(tab) {
@@ -293,6 +330,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
     if (!state) return;
     this.#returningTabs.delete(tab);
     state.animation.cancel();
+    state.entry.classList.remove("advanced-interface-tab-returning");
     state.entry.inert = state.inert;
   }
 
@@ -301,6 +339,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
     const entry = this.element.querySelector(`#sidebar-tabs [data-tab="${tab}"]`)?.closest("li");
     if (!entry || entry.hidden) return;
     this.#cancelReturningTab(tab);
+    entry.classList.add("advanced-interface-tab-returning");
     const state = {
       entry,
       inert: entry.inert,
@@ -389,6 +428,9 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
       .find(element => element.querySelector("[data-tab]")?.dataset.tab === tab);
     const panel = Array.from(content.children).find(element => element.dataset.tab === tab);
     if (!entry || !panel) return;
+    const width = panelWidth(tab) ?? parseFloat(getComputedStyle(panel).width);
+    if (!Number.isFinite(width)) throw new Error(`Advanced Interface | Cannot measure sidebar tab "${tab}".`);
+    setStyles(entry, {width: `${width}px`});
     for (const [element, x, y] of [
       [entry, position.x, position.y],
       [panel, position.x + position.panelX, position.y + position.panelY]
@@ -423,7 +465,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
     }
   }
 
-  #finishTabDrag(restore = false) {
+  #finishTabDrag(restore = false, positions) {
     if (!this.#draggedEntry) return;
     const tab = this.#draggedEntry.querySelector("[data-tab]")?.dataset.tab;
     const changedFloating = this.#dragLayout.wasFloating !== this.#floatingTabs.has(tab);
@@ -431,7 +473,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
       ? Array.from(this.#draggedEntry.querySelectorAll(".advanced-interface-tab-actions:not([hidden]) [data-tab-control]"),
         control => [control, control.cloneNode(true), control.offsetLeft])
       : [];
-    const positions = this.#captureTabPositions();
+    positions ??= this.#captureTabPositions();
     if (restore) this.#restoreDragLayout();
     this.#draggedEntry.classList.remove("advanced-interface-tab-dragging");
     if (this.#dragVisual) {
@@ -473,7 +515,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
       this.#controlTransitions.set(control, cleanup);
       newAnimation.onfinish = cleanup;
     }
-    this.#animateTabPositions(positions, 120);
+    this.#animateTabPositions(positions, changedFloating ? 250 : 120);
     return tab;
   }
 
@@ -484,19 +526,24 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
     const panel = ui[tab]?.element;
     if (entered || this.#pinned.has(tab) || this.#draggedEntry
       || entry?.matches(":hover, :has(:focus-visible)") || panel?.matches(":hover, :has(:focus-visible)")) {
-      this.#cancelClosingFade(tab);
+      this.#cancelClosingFade(tab, entered && !this.#pinned.has(tab));
       return;
     }
     if (!this.#openTabs.has(tab) || this.#closingFades.has(tab)) return;
-    const style = getComputedStyle(entry);
-    const nativeDuration = fadeMilliseconds(entry, "--ui-fade-delay");
-    const opacity = Number(style.getPropertyValue("--ui-fade-opacity"));
-    // Foundry uses fade-delay as the transition duration and fade-duration as its delay.
-    const duration = nativeDuration / (opacity < 1 ? 1 - opacity : 1);
+    const duration = fadeMilliseconds(entry, "--advanced-interface-hover-fade-duration");
+    if (duration === 0) {
+      this.closeTab(tab);
+      return;
+    }
     const fading = this.#shown.has(tab) ? [panel] : [entry, panel];
-    const animations = fading.map(element => element.animate(
-      [{opacity: 1}, {opacity: 0}],
-      {duration, endDelay: 100, easing: "linear", fill: "both"}
+    const opacities = this.#restoringFades.has(tab)
+      ? fading.map(element => Number(getComputedStyle(element).opacity))
+      : fading.map(() => 1);
+    this.#cancelRestoringFade(tab);
+    if (fading.includes(entry)) entry.classList.add("advanced-interface-entry-fading");
+    const animations = fading.map((element, index) => element.animate(
+      [{opacity: opacities[index]}, {opacity: 0}],
+      {duration, easing: "ease", fill: "both"}
     ));
     this.#closingFades.set(tab, animations);
     animations.at(-1).onfinish = () => {
@@ -536,7 +583,30 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
   }
 
   closeTab(tab) {
-    this.#cancelClosingFade(tab);
+    if (this.#floatingTabs.has(tab) && !this.#resetPromise
+      && !this.element.ownerDocument.defaultView.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      if (this.#closingFades.has(tab)) return;
+      const entry = this.element.querySelector(`#sidebar-tabs [data-tab="${tab}"]`).closest("li");
+      const panel = ui[tab].element;
+      const animations = [entry, panel].map(element => {
+        const opacity = getComputedStyle(element).opacity;
+        element.classList.add("advanced-interface-floating-closing");
+        return element.animate(
+          [{opacity}, {opacity: 0}],
+          {duration: 180, easing: "ease-out", fill: "forwards"}
+        );
+      });
+      this.#closingFades.set(tab, animations);
+      animations.at(-1).onfinish = () => {
+        if (this.#closingFades.get(tab) === animations) this.#completeTabClose(tab);
+      };
+      return;
+    }
+    this.#completeTabClose(tab);
+  }
+
+  #completeTabClose(tab) {
+    this.#cancelTabFades(tab);
     if (!this.#openTabs.has(tab)) return;
     const positions = this.#captureTabPositions();
     const returning = this.#floatingTabs.has(tab) ? this.#holdReturningTab(tab) : undefined;
@@ -643,12 +713,14 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
       ?? DEFAULT_TAB_SIDES[entryKey(entry)] ?? "right";
     const entryRow = entry => (this.#tabRows[entryKey(entry)]
       ?? DEFAULT_TAB_ROWS[entryKey(entry)]) === "bottom" ? "bottom" : "top";
+    const entryOrder = entry => {
+      const tab = entry.querySelector("[data-tab]")?.dataset.tab;
+      const index = tabOrder.indexOf(entryKey(entry));
+      if (index >= 0) return index;
+      return tab && !isManagedSidebarTab({tabName: tab}) && entryRow(entry) === "top" ? -1 : Infinity;
+    };
     const ordered = Array.from(menu.children);
-    ordered.sort((a, b) => {
-      const aIndex = tabOrder.indexOf(entryKey(a));
-      const bIndex = tabOrder.indexOf(entryKey(b));
-      return (aIndex < 0 ? Infinity : aIndex) - (bIndex < 0 ? Infinity : bIndex);
-    });
+    ordered.sort((a, b) => entryOrder(a) - entryOrder(b));
     for (const [index, entry] of ordered.entries()) {
       if (menu.children[index] !== entry) menu.insertBefore(entry, menu.children[index]);
     }
@@ -697,7 +769,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
           if (requiredWidth <= availableWidth) break;
           const tab = entryKey(entry);
           if (tab === protectedTab || !this.#openTabs.has(tab) || group.widths[index] <= 32) continue;
-          this.#cancelClosingFade(tab);
+          this.#cancelTabFades(tab);
           this.#openTabs.delete(tab);
           automaticallyClosed.push(tab);
           const saved = group.widths[index] - 32;
@@ -761,7 +833,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
             this.#restoreDragLayout();
             this.#dragLayout.outside = !!this.#dragVisual;
             this.#syncPanels();
-            this.#animateTabPositions(positions);
+            this.#animateTabPositions(positions, 250);
           }
           return;
         }
@@ -817,7 +889,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
         this.#tabOrder = next.map(entryKey).filter(Boolean);
         this.#dragLayout.previewed = true;
         this.#syncPanels();
-        this.#animateTabPositions(positions);
+        this.#animateTabPositions(positions, returning ? 250 : undefined);
       };
       const moveDragVisual = point => {
         if (!this.#dragVisual) return;
@@ -908,7 +980,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
           image.width = image.height = 1;
           event.dataTransfer.setDragImage(image, 0, 0);
         }
-        for (const tab of this.#closingFades.keys()) this.#cancelClosingFade(tab);
+        this.#cancelAllTabFades();
         event.dataTransfer.setData("text/plain", entryKey(this.#draggedEntry));
         event.dataTransfer.effectAllowed = "move";
         event.stopPropagation();
@@ -947,14 +1019,16 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
           const anchor = this.#dragAnchor;
           const button = this.#draggedEntry.querySelector("[data-tab]");
           const scale = button.getBoundingClientRect().height / button.offsetHeight || 1;
+          const positions = this.#captureTabPositions();
+          positions.delete(this.#draggedEntry);
           this.#restoreDragLayout();
-          this.changeTab(tab, "primary");
           this.#floatingTabs.set(tab, {
             x: event.clientX - anchor.x * scale,
             y: event.clientY - anchor.y * scale,
             panelX: 0, panelY: (button.offsetHeight + 4) * scale, bottom: false, orientationOffset: 0
           });
-          this.#finishTabDrag(true);
+          this.changeTab(tab, "primary");
+          this.#finishTabDrag(true, positions);
           this.#raisePanel(tab);
           return;
         }
@@ -1021,7 +1095,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
                 return;
               }
               if (!state.delete(tab)) state.add(tab);
-              this.#cancelClosingFade(tab);
+              this.#cancelTabFades(tab);
               this.#savePanelStates();
               this.#syncPanels();
               this.#hoverTab(tab, false);
