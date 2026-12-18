@@ -1,4 +1,6 @@
 {
+  "ADVANCED_INTERFACE.Notifications.Title": "Notifications",
+  "ADVANCED_INTERFACE.Notifications.Clear": "Clear Notifications",
   "ADVANCED_INTERFACE.ActorNavigationUnavailable": "{name} cannot be controlled on the current scene.",
   "ADVANCED_INTERFACE.ActorNavigationUpdateFailed": "Could not update Navigation for token {name}: {error}",
   "ADVANCED_INTERFACE.Cards.Menu": "Options",

@@ -1,8 +1,10 @@
 import {createPartySheetButton, decorateIconButtons} from "./interface-components.mjs";
 import {toggleAllVolumes} from "./playlists.mjs";
+import {clearNotifications} from "./utility-panels.mjs";
 import {DIRECTORY_VISIBILITY, MODULE_ID, createButton, createDirectoryToggle, getPanelSetting, isManagedSidebarTab, localize, reportError, setButtonTooltip, setPanelSettings, setVisibilityIcon, syncDirectoryVisibility} from "./helper.mjs";
 
 const PANEL_WIDTHS = {
+  advancedNotifications: 352,
   advancedControls: 104,
   advancedVolume: 256,
   placeables: 288,
@@ -34,11 +36,12 @@ export function panelWidth(tab) {
 }
 
 const DEFAULT_TAB_ORDER = [
-  "chat", "combat", "actors", "items", "journal", "tables", "cards",
+  "chat", "advancedNotifications", "combat", "actors", "items", "journal", "tables", "cards",
   "advancedVolume", "advancedPlayers", "advancedTime", "macros", "playlists", "compendium",
   "settings", "advancedControls", "placeables", "scenes", "dice-so-nice"
 ];
 const DEFAULT_TAB_SIDES = {
+  advancedNotifications: "right",
   advancedControls: "left",
   placeables: "left",
   scenes: "left",
@@ -52,6 +55,7 @@ const DEFAULT_TAB_ROWS = {
   advancedPlayers: "bottom",
   advancedVolume: "bottom",
   macros: "bottom",
+  advancedNotifications: "bottom",
   chat: "bottom"
 };
 
@@ -1054,6 +1058,15 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
           controls.insertBefore(animate, controls.querySelector('[data-tab-control="Show"]'));
         }
         animate.setAttribute("aria-pressed", String(game.settings.get("core", "animateRollTable")));
+      }
+      if (button.dataset.tab === "advancedNotifications"
+        && !controls.querySelector(".advanced-interface-notifications-clear")) {
+        const clear = createButton(button.ownerDocument, "ui-control plain icon fa-solid fa-trash-can advanced-interface-notifications-clear", {
+          label: localize("Notifications.Clear"),
+          context: "Clear notifications",
+          onClick: clearNotifications
+        });
+        controls.insertBefore(clear, controls.querySelector('[data-tab-control="Show"]'));
       }
       const directory = DIRECTORY_VISIBILITY[button.dataset.tab]?.name;
       if (directory) {

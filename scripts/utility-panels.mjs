@@ -2,9 +2,135 @@ import {decorateIconButtons} from "./interface-components.mjs";
 import {placePlayers} from "./players-panel.mjs";
 import {isGlobalVolumeSetting, watchVolumeIcons} from "./playlists.mjs";
 import {createTimePanel, placeCalendar} from "./time-panel.mjs";
-import {reportError, targetApp} from "./helper.mjs";
+import {createButton, reportError, targetApp} from "./helper.mjs";
 
 const report = reportError("Utility panels");
+
+const notificationHistory = [];
+const notificationPanelListeners = new Map();
+
+function syncNotificationPip() {
+  const pip = ui.sidebar?.element?.querySelector('#sidebar-tabs [data-tab="advancedNotifications"] + .notification-pip');
+  pip?.classList.toggle("active", notificationHistory.some(record => record.unread));
+}
+
+function markNotificationsViewed() {
+  for (const record of notificationHistory) record.unread = false;
+  syncNotificationPip();
+}
+
+function notifyNotificationPanelListeners() {
+  syncNotificationPip();
+  for (const listener of notificationPanelListeners.values()) listener();
+}
+
+export function clearNotifications() {
+  notificationHistory.length = 0;
+  notifyNotificationPanelListeners();
+}
+
+function captureNotification(notification) {
+  const record = {
+    notification,
+    unread: !(ui.advancedNotifications?.active || ui.advancedNotifications?.popout?.rendered)
+  };
+  notificationHistory.unshift(record);
+  if (notificationHistory.length > 100) notificationHistory.pop();
+
+  const update = notification.update.bind(notification);
+  notification.update = (change = {}) => {
+    update(change);
+    if (notificationHistory.includes(record)) notifyNotificationPanelListeners();
+  };
+
+  notifyNotificationPanelListeners();
+}
+
+function registerNotificationCapture() {
+  // Hidden permanent notifications must not occupy the five native display slots indefinitely.
+  foundry.applications.ui.Notifications.MAX_ACTIVE = Infinity;
+  CONFIG.ui.notifications = class AdvancedNotifications extends CONFIG.ui.notifications {
+    constructor() {
+      super();
+      document.getElementById("notifications").classList.add("advanced-interface-captured");
+    }
+
+    notify(message, type, options) {
+      const notification = super.notify(message, type, options);
+      captureNotification(notification);
+      return notification;
+    }
+
+    update(notification, change) {
+      super.update(notification, change);
+      const id = notification?.id ?? notification;
+      if (notificationHistory.some(entry => entry.notification.id === id)) notifyNotificationPanelListeners();
+    }
+  };
+}
+
+function placeNotificationPanel(app = targetApp("advancedNotifications", {includeDetached: true})) {
+  const host = app?.element?.querySelector(".advanced-interface-utility-content");
+  if (!host) return;
+
+  let panel = host.querySelector(".advanced-interface-notifications");
+  if (!panel) {
+    panel = host.ownerDocument.createElement("div");
+    panel.className = "advanced-interface-notifications";
+    panel.innerHTML = `<ol class="advanced-interface-notifications-list"></ol>`;
+    host.replaceChildren(panel);
+  }
+
+  const render = () => {
+    const list = panel.querySelector(".advanced-interface-notifications-list");
+    list.replaceChildren();
+    for (const record of notificationHistory) {
+      const {notification} = record;
+      const item = host.ownerDocument.createElement("li");
+      item.className = `notification ${notification.type}`;
+      item.dataset.id = String(notification.id);
+      const header = host.ownerDocument.createElement("header");
+      header.className = "advanced-interface-notification-header";
+      const time = host.ownerDocument.createElement("time");
+      time.className = "advanced-interface-notification-time";
+      const timestamp = new Date(notification.timestamp);
+      time.dateTime = timestamp.toISOString();
+      time.textContent = timestamp.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit"});
+      const close = createButton(host.ownerDocument, "ui-control plain icon fa-solid fa-xmark advanced-interface-notification-close", {
+        label: game.i18n.localize("APPLICATION.ACTIONS.Close"),
+        context: "Close notification",
+        onClick: () => {
+          const index = notificationHistory.indexOf(record);
+          if (index < 0) return;
+          notificationHistory.splice(index, 1);
+          notifyNotificationPanelListeners();
+        }
+      });
+      header.append(time, close);
+      item.append(header);
+
+      const content = host.ownerDocument.createElement("div");
+      content.className = "advanced-interface-notification-content";
+      if (notification.progress) {
+        item.classList.add("progress");
+        item.style.setProperty("--pct", `${Math.round((notification.pct ?? 0) * 100)}%`);
+        const pct = host.ownerDocument.createElement("span");
+        pct.className = "pct";
+        pct.textContent = `${Math.round((notification.pct ?? 0) * 100)}%`;
+        content.append(pct);
+      }
+      const text = host.ownerDocument.createElement("p");
+      text.innerHTML = notification.message;
+      content.append(text);
+      item.append(content);
+      list.append(item);
+    }
+    decorateIconButtons(panel);
+  };
+
+  notificationPanelListeners.set(app, render);
+  render();
+}
 
 function placeSceneControls(app = targetApp("advancedControls", {includeDetached: true})) {
   const host = app?.element?.querySelector(".advanced-interface-utility-content");
@@ -40,6 +166,7 @@ function placeVolumeControls(app = targetApp("advancedVolume", {includeDetached:
 }
 
 export function registerUtilityPanels(Sidebar) {
+  registerNotificationCapture();
   const Base = foundry.applications.api.HandlebarsApplicationMixin(foundry.applications.sidebar.AbstractSidebarTab);
   class UtilityPanel extends Base {
     static PARTS = {content: {template: "modules/advanced-interface/templates/utility-panel.hbs"}};
@@ -48,14 +175,18 @@ export function registerUtilityPanels(Sidebar) {
       if (this.tabName === "advancedPlayers") placePlayers();
       if (this.tabName === "advancedControls") placeSceneControls();
       if (this.tabName === "advancedVolume") placeVolumeControls();
+      if (this.tabName === "advancedNotifications") placeNotificationPanel();
+      if (this.tabName === "advancedNotifications" && this.isPopout) markNotificationsViewed();
     }
     async _onClose(options) {
       await super._onClose(options);
+      if (this.tabName === "advancedNotifications") notificationPanelListeners.delete(this);
       if (this.isPopout) {
         if (this.tabName === "advancedPlayers") placePlayers(ui.advancedPlayers);
         else if (this.tabName === "advancedControls") placeSceneControls(ui.advancedControls);
         else if (this.tabName === "advancedVolume") placeVolumeControls(ui.advancedVolume);
-        else placeCalendar(ui.advancedTime);
+        else if (this.tabName === "advancedTime") placeCalendar(ui.advancedTime);
+        else if (this.tabName === "advancedNotifications") placeNotificationPanel(ui.advancedNotifications);
       }
     }
   }
@@ -71,16 +202,22 @@ export function registerUtilityPanels(Sidebar) {
     static tabName = "advancedVolume";
     static DEFAULT_OPTIONS = {id: "advancedVolume", classes: ["playlists-sidebar"]};
   }
+  class NotificationsPanel extends UtilityPanel {
+    static tabName = "advancedNotifications";
+    static DEFAULT_OPTIONS = {id: "advancedNotifications", classes: ["notifications-sidebar"]};
+  }
   const TimePanel = createTimePanel(UtilityPanel);
   CONFIG.ui.advancedPlayers = PlayersPanel;
   CONFIG.ui.advancedTime = TimePanel;
   CONFIG.ui.advancedControls = SceneControlsPanel;
   CONFIG.ui.advancedVolume = VolumeControlsPanel;
+  CONFIG.ui.advancedNotifications = NotificationsPanel;
   Sidebar.TABS = {...Sidebar.TABS,
     advancedVolume: {tooltip: "ADVANCED_INTERFACE.Volume.Title", icon: "fa-solid fa-volume-high"},
     advancedControls: {tooltip: "ADVANCED_INTERFACE.SceneControls.Title", icon: "fa-solid fa-grid-round"},
     advancedTime: {tooltip: "ADVANCED_INTERFACE.Time.Title", icon: "fa-solid fa-calendar-clock"},
-    advancedPlayers: {tooltip: "PLAYERS.Title", icon: "fa-solid fa-users"}
+    advancedPlayers: {tooltip: "PLAYERS.Title", icon: "fa-solid fa-users"},
+    advancedNotifications: {tooltip: "ADVANCED_INTERFACE.Notifications.Title", icon: "fa-solid fa-bell"}
   };
 }
 
@@ -96,7 +233,14 @@ Hooks.once("i18nInit", () => {
 
 Hooks.on("renderSceneControls", () => placeSceneControls());
 Hooks.on("renderPlaylistDirectory", () => placeVolumeControls());
-Hooks.on("ready", () => placeSceneControls());
+Hooks.on("renderSidebar", syncNotificationPip);
+Hooks.on("changeSidebarTab", app => {
+  if (app?.tabName === "advancedNotifications") markNotificationsViewed();
+});
+Hooks.on("ready", () => {
+  placeSceneControls();
+  placeNotificationPanel();
+});
 function onVolumeSettingChanged(key) {
   if (isGlobalVolumeSetting(key)) {
     placeVolumeControls();

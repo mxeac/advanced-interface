@@ -898,6 +898,10 @@ body .advanced-interface-badged-button::before {
   z-index: 2;
 }
 
+#notifications.advanced-interface-captured {
+  display: none;
+}
+
 #sidebar.advanced-interface > #sidebar-tabs > menu > li:has(> [data-tab][aria-pressed="true"])::after {
   content: "";
   position: absolute;
@@ -5009,6 +5013,7 @@ body #context-menu.advanced-interface-card-actions .context-item > i {
 /* Chat message cards: at least 64px and as tall as their content. No thumbnail; the header row is menu, author color,
    sender name, then the timestamp, all in the shared card header font. */
 :is(.chat-sidebar .chat-log, .chat-popout > .window-content) > .chat-message.advanced-interface-card {
+  --advanced-interface-card-header-color: var(--advanced-interface-text-color) !important;
   position: relative;
   display: block;
   box-sizing: border-box;
@@ -5519,6 +5524,10 @@ body :is(#sidebar.advanced-interface, .advanced-interface-matched-popout) .comba
   --control-icon-color: revert-layer;
   --advanced-interface-button-icon-color: currentColor !important;
   --advanced-interface-on-highlight-color: currentColor;
+}
+
+:is(#sidebar.advanced-interface, .advanced-interface-matched-popout, .chat-popout) .chat-message.advanced-interface-card .message-timestamp {
+  color: var(--advanced-interface-text-color) !important;
 }
 
 .advanced-interface-chat-style.settings-sidebar > .window-content {
@@ -6139,4 +6148,130 @@ body :is(#sidebar.advanced-interface, .advanced-interface-matched-popout) .comba
 
 #scene-controls-layers .advanced-interface-layer-pip {
   pointer-events: none;
+}
+
+body {
+  --advanced-interface-toast-text-color: var(--color-light-3);
+  --advanced-interface-toast-warning-text-color: var(--color-light-2);
+}
+
+.advancedNotifications-sidebar .advanced-interface-utility-content,
+#advancedNotifications-popout .advanced-interface-utility-content {
+  height: 100%;
+  min-height: 0;
+}
+
+.advanced-interface-notifications {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+.advanced-interface-notifications-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.advanced-interface-notifications-list > .notification {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border-radius: 4px;
+  font-family: var(--font-body);
+  font-size: var(--font-size-14);
+  font-weight: 400;
+  line-height: 1.25;
+  color: var(--advanced-interface-toast-text-color);
+  text-shadow: none;
+}
+
+.advanced-interface-notifications-list > .notification.warning {
+  color: var(--advanced-interface-toast-warning-text-color);
+}
+
+.advanced-interface-notifications-list > .notification::before {
+  content: none;
+}
+
+.advanced-interface-notification-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 32px;
+  border-radius: 3px 3px 0 0;
+  color: inherit;
+}
+
+.advanced-interface-notification-header:hover {
+  background-color: rgb(0 0 0 / 15%);
+}
+
+.advanced-interface-notification-header::before {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  content: var(--icon-glyph);
+  font-family: var(--font-awesome);
+  font-size: var(--font-size-16);
+  font-weight: 900;
+}
+
+.advanced-interface-notification-content {
+  display: flex;
+  align-items: baseline;
+  padding: 8px;
+  color: inherit;
+}
+
+.advanced-interface-notification-content p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.advanced-interface-notification-content .pct {
+  flex: none;
+  margin-right: 8px;
+  font-weight: bold;
+}
+
+.advanced-interface-notification-time {
+  margin-left: auto;
+  padding: 0 8px;
+  color: inherit;
+  font-family: var(--font-body);
+  font-size: var(--font-size-16);
+  font-weight: 400;
+  line-height: 32px;
+  text-shadow: none;
+}
+
+.advanced-interface-notification-header .advanced-interface-notification-close {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: var(--font-size-16);
 }

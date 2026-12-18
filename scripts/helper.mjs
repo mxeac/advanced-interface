@@ -25,7 +25,7 @@ export function setPanelSettings(updates) {
 const MANAGED_SIDEBAR_TABS = new Set([
   "chat", "combat", "scenes", "actors", "items", "journal", "tables", "cards",
   "macros", "playlists", "compendium", "settings", "placeables",
-  "advancedVolume", "advancedControls", "advancedTime", "advancedPlayers"
+  "advancedVolume", "advancedControls", "advancedTime", "advancedPlayers", "advancedNotifications"
 ]);
 
 export function isManagedSidebarTab(app) {
