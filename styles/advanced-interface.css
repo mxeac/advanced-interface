@@ -917,9 +917,13 @@ body .advanced-interface-badged-button::before {
   z-index: 2147483647;
 }
 
+#sidebar.advanced-interface > #sidebar-tabs > menu > li > .notification-pip,
+#scene-controls .notification-pip {
+  background: var(--advanced-interface-selected-color);
+}
+
 /* Open tabs stretch across the row, so the pip stays pinned to the leader icon instead of the row's last action. */
 #sidebar.advanced-interface > #sidebar-tabs > menu > li > .notification-pip {
-  background: var(--advanced-interface-selected-color);
   left: 24px;
   right: auto;
   z-index: 2;
