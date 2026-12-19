@@ -1186,7 +1186,12 @@ body.detached .advanced-interface-matched-popout:has(> .advanced-interface-panel
 }
 
 #sidebar.advanced-interface:has(#sidebar-content) > #sidebar-tabs [data-tab="advancedControls"] > .advanced-interface-tab-label {
-  display: none;
+  flex: none;
+  width: 2px;
+  height: 20px;
+  padding: 0;
+  font-size: 0;
+  background: color-mix(in srgb, var(--control-icon-color) 50%, transparent);
 }
 
 #sidebar.advanced-interface #sidebar-content > .sidebar-tab:not(:where(.compendium-directory)):has(:focus-visible),
@@ -1480,9 +1485,13 @@ body.detached .advanced-interface-matched-popout:has(> .advanced-interface-panel
   display: none;
 }
 
+.sidebar-tab:not(:where(.compendium-directory)).advanced-interface-chat-style,
+.advanced-interface-player-window {
+  --advanced-interface-card-border: transparent;
+}
+
 .sidebar-tab:not(:where(.compendium-directory)).advanced-interface-chat-style {
   --advanced-interface-card-background: var(--dnd5e-chat-background, var(--advanced-interface-chat-card-background, var(--chat-message-background, var(--advanced-interface-card-color))));
-  --advanced-interface-card-border: var(--advanced-interface-card-border-color);
   --advanced-interface-toolbar-background: var(--advanced-interface-toolbar-color);
   background: transparent;
   font-size: var(--font-size-14);
@@ -2172,18 +2181,16 @@ body.detached .advanced-interface-matched-popout:has(> .advanced-interface-panel
   box-shadow: inset 0 0 0 1px var(--advanced-interface-selected-color);
 }
 
-/* Banners scale to the 68px card pitch (64px card + 4px gap) so packs sliced from one composite image line up;
-   each card shows the top 64px of its slice. */
+/* Keep slices aligned with the 68px card pitch while filling each card's width. */
 .advanced-interface-chat-style.compendium-sidebar .compendium-banner {
   position: absolute;
   inset: 0 auto auto 0;
   transform: none;
   box-sizing: border-box;
-  width: auto;
+  width: 100%;
   max-width: none;
   height: 68px;
-  object-fit: cover;
-  object-position: left top;
+  object-fit: fill;
   opacity: 1;
   mask-image: var(--advanced-interface-thumbnail-fade);
   border: none;
@@ -2508,7 +2515,7 @@ body.detached .advanced-interface-matched-popout:has(> .advanced-interface-panel
   grid-column: 1 / -1;
   width: 100%;
   height: 1px;
-  background: var(--advanced-interface-card-border, var(--color-cool-4));
+  background: var(--advanced-interface-card-border-color, var(--color-cool-4));
 }
 
 .advanced-interface-chat-style.settings-sidebar .advanced-interface-settings-actions {
@@ -3995,7 +4002,6 @@ body:has(#prosemirror-dropdown) #chat-message .editor-menu button.format:focus:n
 
 .advanced-interface-player-window {
   --advanced-interface-card-background: var(--dnd5e-chat-background, var(--advanced-interface-chat-card-background, var(--chat-message-background, var(--advanced-interface-card-color))));
-  --advanced-interface-card-border: var(--advanced-interface-card-border-color);
   --control-icon-color: var(--advanced-interface-text-color);
   --player-name-color: var(--color-text-primary);
   --player-name-idle-color: var(--advanced-interface-player-idle-color);

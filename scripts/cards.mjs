@@ -37,7 +37,7 @@ export async function choosePlayerHand(user = game.user) {
     window: {title: localize("PlayingCards.PlayerHand")},
     content: form.outerHTML,
     ok: {
-      label: "Save",
+      label: "SETTINGS.Save",
       callback: (_event, button) => ({
         hand: button.form.elements.hand.value,
         count: button.form.elements.count.checked

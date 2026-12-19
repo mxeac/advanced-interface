@@ -83,7 +83,9 @@ class ColorSettings extends HandlebarsApplicationMixin(ApplicationV2) {
             value: options.resetDefaults ? setting.default : game.settings.get(MODULE_ID, settingKey),
             playerColorKey,
             playerColorLabel: localize("ColorSettings.UsePlayerColor"),
-            usePlayerColor: !options.resetDefaults && game.settings.get(MODULE_ID, playerColorKey)
+            usePlayerColor: options.resetDefaults
+              ? game.settings.settings.get(`${MODULE_ID}.${playerColorKey}`).default
+              : game.settings.get(MODULE_ID, playerColorKey)
           };
         })
       })),

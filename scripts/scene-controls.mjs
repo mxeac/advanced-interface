@@ -144,7 +144,6 @@ function layoutSceneTools(app, element) {
       expandedTypes = name;
       const selected = name === "drawings" ? selectedDrawing : selectedRegion;
       app.activate({tool: selected}).then(() => layoutSceneTools(app, element)).catch(reportError("Components"));
-      return;
     }
   }, {capture: true});
 }
