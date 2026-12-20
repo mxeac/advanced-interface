@@ -5,8 +5,18 @@ let authorityQueue = Promise.resolve();
 let requestQueue = Promise.resolve();
 const INTERNAL_TRANSFER = Symbol("advanced-interface-card-transfer");
 
+export const MAX_LAYOUT_CARDS = 250;
+export const MAX_LAYOUT_DIMENSION = 50;
+
 export function placementsFor(scene) {
   return foundry.utils.deepClone(scene?.getFlag(MODULE_ID, "cardPlacements") ?? []);
+}
+
+export function cardDimensions(stack, scene) {
+  return {
+    width: (stack.width || 2) * scene.grid.size,
+    height: (stack.height || 3) * scene.grid.size
+  };
 }
 
 export function cardSortOrder(placements, selectedIds) {
@@ -47,6 +57,16 @@ async function savePlacements(scene, placements) {
   await scene.setFlag(MODULE_ID, "cardPlacements", placements);
 }
 
+async function rebindPlacements(originalUuid, replacementUuid, excludedSceneId) {
+  for (const scene of game.scenes) {
+    if (scene.id === excludedSceneId) continue;
+    const placements = placementsFor(scene);
+    if (!placements.some(entry => entry.uuid === originalUuid)) continue;
+    for (const entry of placements) if (entry.uuid === originalUuid) entry.uuid = replacementUuid;
+    await savePlacements(scene, placements);
+  }
+}
+
 async function moveDeckCard(card, destination, user) {
   const source = card.parent;
   if (source?.type !== "deck" || destination?.type !== "deck" || source.pack || destination.pack || source === destination) {
@@ -75,12 +95,7 @@ async function moveDeckCard(card, destination, user) {
     }
     throw error;
   }
-  for (const scene of game.scenes) {
-    const placements = placementsFor(scene);
-    if (!placements.some(entry => entry.uuid === originalUuid)) continue;
-    for (const entry of placements) if (entry.uuid === originalUuid) entry.uuid = created.uuid;
-    await savePlacements(scene, placements);
-  }
+  await rebindPlacements(originalUuid, created.uuid);
   return created.uuid;
 }
 
@@ -103,13 +118,7 @@ async function allocateRegion(scene, card, placement) {
   const originalUuid = card.uuid;
   await card.pass(destination, {chatNotification: false, [INTERNAL_TRANSFER]: true});
   card = destination.cards.get(card.id, {strict: true});
-  for (const otherScene of game.scenes) {
-    if (otherScene.id === scene.id) continue;
-    const otherPlacements = placementsFor(otherScene);
-    if (!otherPlacements.some(entry => entry.uuid === originalUuid)) continue;
-    for (const entry of otherPlacements) if (entry.uuid === originalUuid) entry.uuid = card.uuid;
-    await savePlacements(otherScene, otherPlacements);
-  }
+  await rebindPlacements(originalUuid, card.uuid, scene.id);
   return {card, keep};
 }
 
@@ -148,20 +157,6 @@ export async function executeCardOperation(action, data, user = game.user) {
       }
       await savePlacements(scene, updated);
     }
-    return;
-  }
-  if (action === "scryOrder") {
-    const stack = game.cards.get(data.stackId);
-    requireOwner(stack, user);
-    if (stack.type !== "deck") throw new Error("Scrying requires a deck.");
-    const current = stack.availableCards.toSorted((first, second) => first.sort - second.sort).map(card => card.id);
-    if (!Array.isArray(data.expected) || !Array.isArray(data.order)
-      || JSON.stringify(current) !== JSON.stringify(data.expected)) throw new Error("The deck changed. Close scrying and try again.");
-    if (data.order.length !== current.length || new Set(data.order).size !== current.length
-      || data.order.some(id => !current.includes(id))) throw new Error("Invalid deck order.");
-    await stack.updateEmbeddedDocuments("Card", data.order.map((id, index) => ({
-      _id: id, sort: (index + 1) * CONST.SORT_INTEGER_DENSITY
-    })));
     return;
   }
   if (action === "recall") {
@@ -256,16 +251,20 @@ export async function executeCardOperation(action, data, user = game.user) {
     let count;
     if (data.count !== undefined) {
       count = finite(data.count, "card count");
-      if (!Number.isInteger(count) || count < 1 || count > 250) throw new Error("Card count must be an integer between 1 and 250.");
+      if (!Number.isInteger(count) || count < 1 || count > MAX_LAYOUT_CARDS) {
+        throw new Error(`Card count must be an integer between 1 and ${MAX_LAYOUT_CARDS}.`);
+      }
       columns = triangle || circle ? 1 : finite(data.columns, "columns");
-      if (!Number.isInteger(columns) || columns < 1 || columns > 50) throw new Error("Columns must be an integer between 1 and 50.");
+      if (!Number.isInteger(columns) || columns < 1 || columns > MAX_LAYOUT_DIMENSION) {
+        throw new Error(`Columns must be an integer between 1 and ${MAX_LAYOUT_DIMENSION}.`);
+      }
       rows = triangle ? Math.ceil((Math.sqrt(8 * count + 1) - 1) / 2) : Math.ceil(count / columns);
     } else {
       if (circle) throw new Error("A circle layout requires a card count.");
       rows = finite(data.rows, "rows");
       columns = finite(data.columns, "columns");
-      if (![rows, columns].every(value => Number.isInteger(value) && value >= 1 && value <= 50)) {
-        throw new Error("Layout dimensions must be integers between 1 and 50.");
+      if (![rows, columns].every(value => Number.isInteger(value) && value >= 1 && value <= MAX_LAYOUT_DIMENSION)) {
+        throw new Error(`Layout dimensions must be integers between 1 and ${MAX_LAYOUT_DIMENSION}.`);
       }
       count = triangle ? rows * (rows + 1) / 2 : rows * columns;
     }
@@ -273,9 +272,8 @@ export async function executeCardOperation(action, data, user = game.user) {
     const available = from.availableCards.filter(card => !placed.has(card.uuid))
       .sort((first, second) => first.sort - second.sort);
     if (available.length < count) throw new Error("Not enough unplaced cards for this layout.");
-    if (count > 250) throw new Error("A layout is limited to 250 cards.");
-    const width = (from.width || 2) * scene.grid.size;
-    const height = (from.height || 3) * scene.grid.size;
+    if (count > MAX_LAYOUT_CARDS) throw new Error(`A layout is limited to ${MAX_LAYOUT_CARDS} cards.`);
+    const {width, height} = cardDimensions(from, scene);
     const bounds = scene.getDimensions().sceneRect;
     const spacing = data.spacing === undefined ? 10 : finite(data.spacing, "spacing");
     if (spacing < 0) throw new Error("Card spacing cannot be negative.");

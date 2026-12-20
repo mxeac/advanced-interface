@@ -1,90 +1,122 @@
 # Advanced Interface
 
-Foundry VTT 14 module for the dnd5e system (verified with 6.0.6).
+Reworks Foundry Virtual Tabletop's sidebar, canvas controls, card tools, and supporting interface for the dnd5e system.
 
-Install using this manifest URL:
+## Requirements
+
+- Foundry Virtual Tabletop 14
+- dnd5e 6.0.6 or later
+
+## Installation
+
+Use this manifest URL in Foundry's module installer:
 
 https://github.com/mxeac/advanced-interface/releases/latest/download/module.json
 
-## Targeted updates
+Enable **Advanced Interface** in the world and reload the world.
 
-Card document hooks refresh the canvas only when the affected card or stack has
-a placement in the viewed scene. Scene updates refresh cards only for placement,
-grid, or level changes. Related hook requests are combined into one refresh per
-animation frame; unrelated changes do not interrupt card gestures or animations.
-Actor navigation updates are also combined per frame, and unrelated actor/token
-updates skip the module's navigation refresh. Initial renders and canvas changes
-still rebuild the required navigation groups.
+## Features
 
-Directory create-button overlays use `fa-plus`, inset 1 pixel from the top and right.
+### Sidebar Workspace
 
-## Card sheets
+The Foundry sidebar becomes a flexible multi-panel workspace.
 
-Stack sheets use the Settings tab label to match stock Foundry.
-The Cards tab uses the `fa-cards-blank` icon.
-The Settings content starts 16 pixels below the line beneath the tabs.
-Their description toolbar collapses controls into Format only when the expanded
-controls no longer fit, retaining Foundry's collapse priorities and editor actions.
-Stock sheets and the chat editor keep their existing toolbar behavior.
+- Open multiple sidebar panels at once.
+- Reorder, hide, show, pin, and unpin sidebar tabs.
+- Position panels on the left, center, or right.
+- Float panels and move them independently.
+- Open supported panels in detached windows.
+- Preserve panel positions and visibility per user.
+- Drop documents or folders onto matching sidebar tabs.
+- Reset the entire sidebar layout from the Settings panel.
 
-The Cards tab uses stock-style column headings, compact 48-pixel rows, bold
-left-aligned names, and an icon-only Add control. The Drawn column shows Recall
-for drawn cards when the user can manage the deck, without a redundant checkbox.
-Recall uses `fa-arrow-rotate-left` in the list, gallery, and context menu.
-Other viewers see a read-only status checkbox instead.
-Search, sorting, card actions, and gallery mode remain available.
-The search bar has 16 pixels of spacing above and below it.
-The first card row sits 8 pixels below the column header, without an additional top margin.
-The card list sits 8 pixels above the bottom controls, without an additional bottom margin.
-Face controls use compact stacked carets centered beneath their heading.
-The Face and Drawn columns are 56 pixels wide; Type, Suit, and Value each have a 56-pixel minimum.
-Type, Suit, and Value headings and cells are centered for consistent visual spacing.
-The sort/thumbnail column is 56 pixels wide, with the sort button centered over the thumbnails.
-The deck's controls column is 56 pixels wide, with the Add button and edit/delete pair centered.
-The Deal Cards dialog places hand/pile choices alongside Deal To and sizes their
-checkboxes to match Facedown, without changing the choice labels or dealing behavior.
-Its draw modes are labeled Deal from top, Deal from bottom, and Deal randomly.
+Additional panels provide notifications, player controls, world time, volume controls, scene controls, and placeables.
 
-## Card HUD extensions
+### Interface Panels
 
-Canvas card selection outlines use the thickness of a Medium (one-grid-space) token
-regardless of card size, and the same theme-specific active/hover colors as token
-selection outlines, including configured player colors.
-Outline inner corners match the card HUD buttons' 4-pixel radius and HUD scaling;
-outer corners include the outline thickness so both edges remain rounded.
-The Flip button uses `fa-cards` to turn cards face up and `fa-cards-blank` to turn them face down.
-Its tooltip describes the next action: Turn Face Up or Turn Face Down.
-Flipping fades out while squeezing the card image edge-on over 250 ms, swaps its
-face while transparent, then fades in while expanding over 250 ms (500 ms total).
-There is no midpoint pause. The outline and HUD stay still, and reduced motion
-skips the animation.
-Left, Right, and Reverse immediately set their orientation; clicking the currently
-active orientation returns the card to top-up.
-Active orientation controls show Return Upright in their tooltips.
-Rotation changes animate along the shortest turn at 250 ms per quarter turn
-(500 ms for a half turn), unless reduced motion is enabled.
-Rapid orientation changes continue from the current visual angle and angular velocity.
-Canvas updates retain existing card containers, sprites, and outlines, preserving
-ongoing animations when their targets have not changed.
-Turning from left to right uses the clockwise half turn.
-Reverse turns clockwise from top-up to top-down, and counterclockwise from
-top-down back to top-up.
-During rotation the card HUD stays in its starting position and only repositions
-once the card stops rotating.
-When moving up or down afterward, the HUD eases into place over 250 ms,
-unless reduced motion is enabled.
-At rest, the card HUD uses the same 4 HUD-scaled pixel edge spacing as the token HUD.
+The module adds focused controls for commonly used interface tasks:
 
-Other modules can add card HUD controls with the `renderAdvancedInterfaceCardHUD` hook:
+- Search and navigate actor and item directories.
+- View actors that can be controlled on the current scene.
+- Open the primary party sheet directly from the interface.
+- Activate, deactivate, or stop viewing scenes from their entries.
+- Clear captured notifications from the Notifications panel.
+- Mute, unmute, and adjust playlist volume.
+- Move world time forward or backward and set an exact calendar date.
+- Keep selected placeable layers visible while working on another layer.
 
-```js
-Hooks.on("renderAdvancedInterfaceCardHUD", (layer, buttons, cardObject) => {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "ui-control icon fa-solid fa-star";
-  button.dataset.tooltip = "My Card Action";
-  buttons.append(button);
-});
-```
+Notification pips can be configured to pulse for a custom duration.
 
-Hook-added controls are placed after the built-in card HUD controls.
+### Playing Cards
+
+Deck, hand, and pile sheets use aligned 64-pixel card columns with 8-pixel gaps and scroll horizontally when needed. Hand and pile name columns expand to use available space. Truncated text shows its full contents in a tooltip. Hover over a card to preview its visible artwork. Editable world decks also provide a recall button for drawn cards.
+
+- Use the dnd5e-style deal dialog with top, bottom, and random draw modes.
+- Add a Player Hand shortcut for each user.
+- Place individual cards on the active canvas.
+- Flip, rotate, reverse, lock, hide, recall, and remove canvas cards.
+- Lay out a grid, triangle, or circle of cards from a source stack.
+- Assign a scene's default destination pile for canvas cards.
+- Use an **Allocate Card** region behavior to route placed cards to a specific pile.
+
+Canvas cards preserve image proportions within their stack dimensions and animate face changes and rotations while retaining their selection and HUD controls.
+
+### Canvas and Scene Controls
+
+- Use a fixed-size zoom control for scene navigation.
+- Toggle a fixed HUD and token control size.
+- Keep canvas HUDs positioned below tokens and status effects.
+- Cycle scene-control tools with an expanded wall, drawing, or region type column.
+- Temporarily deactivate a scene-control tool without changing the active control group.
+- Toggle wall, drawing, lighting, sound, region, note, and card-layer visibility by right-clicking their layer tab.
+- Keep configured grid snapping behavior available from the scene controls.
+
+### Token and HUD Improvements
+
+- Configure token ring colors and player-color overrides.
+- Adjust token resource-bar opacity.
+- Display readable foreground colors on token HUD resource bars.
+- Reposition and wrap token HUD controls consistently.
+- Add a quick-navigation toggle to token HUDs.
+- Add an artwork rotation offset to token configuration.
+- Keep token rings above token artwork when configured.
+- Add door controls sized consistently with the interface.
+
+Token resource bars remain visible at normal opacity while their token is hovered.
+
+### Chat and Combat
+
+- Jump to the newest chat message quickly.
+- Preserve popouts and detached interface panels.
+- Improve chat formatting controls and message actions.
+- Hide or show combatants through tracker context menus.
+- Keep animated initiative changes visible.
+- Add compact combat and encounter controls that remain consistent with the sidebar layout.
+
+### Calendar and Time
+
+Advanced Interface includes a fixed-calendar presentation for dnd5e-compatible world calendars.
+
+- Display the current date and time in the interface.
+- Advance or reverse time.
+- Open the calendar.
+- Change to an exact date, hour, and minute.
+- Protect the world from invalid or unrepresentable calendar dates.
+
+### Client Customization
+
+The following settings are stored per client or per user, depending on the setting:
+
+- Dark- and light-theme interface colors
+- Active and hover colors
+- Token ring colors
+- Optional player-color use
+- Token resource-bar opacity
+- Notification pip pulsing
+- Sidebar order, position, pinning, and visibility
+- Fixed HUD and door-control sizes
+- Scene-control layer display
+
+## Permissions
+
+Most interface, layout, and visual settings apply only to the current client or user. Users must still have the normal Foundry ownership and permissions required to edit documents, cards, tokens, scenes, region behaviors, and other world data. Canvas card operations and deck recall require an active GM; scene-wide card layouts require GM access.

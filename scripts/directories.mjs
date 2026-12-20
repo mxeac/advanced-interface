@@ -356,6 +356,11 @@ function decorateDocumentDirectoryCards(app, element) {
   decoratePrimaryPartyButtons(app, element);
 }
 
+function syncPrimaryPartyButton(button, primary) {
+  setButtonTooltip(button, game.i18n.localize(primary ? "DND5E.Group.Primary.Remove" : "DND5E.Group.Primary.Set"));
+  button.setAttribute("aria-pressed", String(primary));
+}
+
 // The dnd5e Set/Remove Primary Party menu options become a toggle beside each group card's menu button.
 function decoratePrimaryPartyButtons(app, element) {
   if (game.system.id !== "dnd5e" || app.documentName !== "Actor" || !game.user.isGM) return;
@@ -376,9 +381,7 @@ function decoratePrimaryPartyButtons(app, element) {
       });
       entry.append(button);
     }
-    const primary = actor === game.actors.party;
-    setButtonTooltip(button, game.i18n.localize(primary ? "DND5E.Group.Primary.Remove" : "DND5E.Group.Primary.Set"));
-    button.setAttribute("aria-pressed", String(primary));
+    syncPrimaryPartyButton(button, actor === game.actors.party);
   }
 }
 
@@ -434,8 +437,7 @@ function syncPrimaryParty() {
     for (const button of doc.querySelectorAll(".advanced-interface-primary-party-button")) {
       const id = button.closest("[data-entry-id]")?.dataset.entryId;
       const primary = !!party && id === party.id;
-      setButtonTooltip(button, game.i18n.localize(primary ? "DND5E.Group.Primary.Remove" : "DND5E.Group.Primary.Set"));
-      button.setAttribute("aria-pressed", String(primary));
+      syncPrimaryPartyButton(button, primary);
     }
   }
 }

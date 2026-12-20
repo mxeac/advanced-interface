@@ -1,10 +1,15 @@
 import {MODULE_ID, createButton, getConfiguredColor, getInterfaceTheme, hasRelevantChanges, localize, reportError, setButtonTooltip} from "./helper.mjs";
-import {cardSortOrder, placementsFor, requestCardOperation, registerCardOperations} from "./card-operations.mjs";
+import {cardDimensions, cardSortOrder, placementsFor, requestCardOperation, registerCardOperations} from "./card-operations.mjs";
 import {decorateIconButtons} from "./interface-components.mjs";
 import {snapCanvasPoint} from "./grid-snapping.mjs";
 import {getHighlightWidth} from "./token-effects.mjs";
 
 const report = reportError("Card canvas");
+
+function fitCardTexture(texture, width, height) {
+  const scale = Math.min(width / texture.width, height / texture.height);
+  return {width: texture.width * scale, height: texture.height * scale};
+}
 
 export function registerCardCanvas() {
   registerCardOperations();
@@ -117,13 +122,13 @@ export function registerCardCanvas() {
         const stack = card.parent ?? card;
         const available = card.documentName === "Cards" && placement.faceDown
           ? card.availableCards.toSorted((first, second) => first.sort - second.sort) : [];
-        const source = available.at(-1)?.img ?? card.img ?? "icons/svg/card-hand.svg";
+        const source = available.at(-1)?.img ?? card.img ?? foundry.documents.Cards.DEFAULT_ICON;
         let texture;
         const previous = existing.get(placement.id);
         if (previous?.imageSource === source) texture = previous.targetTexture;
         else {
           try {
-            texture = await foundry.canvas.loadTexture(source || "icons/svg/card-hand.svg");
+            texture = await foundry.canvas.loadTexture(source || foundry.documents.Cards.DEFAULT_ICON);
           } catch (error) {
             console.warn("Advanced Interface | Could not load card image", source, error);
             texture = PIXI.Texture.WHITE;
@@ -146,16 +151,20 @@ export function registerCardCanvas() {
       for (const [index, {placement, card, stack, texture, source}] of entries.entries()) {
         const previous = existing.get(placement.id);
         const faceDown = card.documentName === "Cards" ? !!placement.faceDown : card.face === null;
-        const width = (stack.width || 2) * scene.grid.size;
-        const height = (stack.height || 3) * scene.grid.size;
+        const {width, height} = cardDimensions(stack, scene);
         const rotationChanged = !!previous && previous.placement.rotation !== placement.rotation;
         const sourceChanged = !!previous && previous.imageSource !== source;
         const sizeChanged = !!previous && (previous.cardWidth !== width || previous.cardHeight !== height);
         const flipChanged = !!previous && (previous.faceDown !== faceDown
           || (previous.flipAnimation && (sourceChanged || sizeChanged)));
+        const imageSize = fitCardTexture(texture, width, height);
+        const previousSize = previous && fitCardTexture(previous.image.texture, width, height);
+        const previousFullSize = previous && fitCardTexture(
+          previous.image.texture, previous.cardWidth, previous.cardHeight
+        );
         const from = previous && {
           angle: previous.angle, faceDown: previous.faceDown, texture: previous.image.texture,
-          width: previous.image.width * width / previous.cardWidth, alpha: previous.image.alpha,
+          width: previousSize.width * previous.image.width / previousFullSize.width, height: previousSize.height,
           hudPosition: previous.rotationHUDPosition ?? previous.flipHUDPosition ?? this.getHUDPosition(placement.id)
         };
         if (this.hud?.dataset.cardId === placement.id && previous) {
@@ -198,8 +207,9 @@ export function registerCardCanvas() {
               if (card.documentName !== "Cards") return;
               const preview = this.addChild(new PIXI.Sprite(texture));
               preview.anchor.set(0.5);
-              preview.width = width;
-              preview.height = height;
+              const size = fitCardTexture(texture, width, height);
+              preview.width = size.width;
+              preview.height = size.height;
               preview.position.copyFrom(object.position);
               preview.alpha = 0.6;
               preview.eventMode = "none";
@@ -245,6 +255,8 @@ export function registerCardCanvas() {
         object.cursor = stack.isOwner ? "pointer" : "default";
         object.cardWidth = width;
         object.cardHeight = height;
+        object.imageWidth = imageSize.width;
+        object.imageHeight = imageSize.height;
         object.hitArea.width = width;
         object.hitArea.height = height;
         object.hitArea.x = -width / 2;
@@ -252,8 +264,8 @@ export function registerCardCanvas() {
         if (!object.rotationAnimation && !rotationChanged) object.angle = placement.rotation;
         if (!object.flipAnimation && !flipChanged) {
           if (object.image.texture !== texture) object.image.texture = texture;
-          object.image.width = width;
-          object.image.height = height;
+          object.image.width = imageSize.width;
+          object.image.height = imageSize.height;
         }
         this.objects.setChildIndex(object, index);
         if (rotationChanged || flipChanged) animations.push({object, from, rotationChanged, flipChanged});
@@ -283,29 +295,24 @@ export function registerCardCanvas() {
         if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
         image.texture = previous.texture;
         image.width = previous.width;
-        image.height = object.cardHeight;
-        image.alpha = previous.alpha ?? 1;
+        image.height = previous.height;
         if (swap) {
           const collapsed = await animation.animate([
-            {parent: image, attribute: "width", to: 0},
-            {parent: image, attribute: "alpha", to: 0}
+            {parent: image, attribute: "width", to: 0}
           ], {name, duration: 250, easing: "easeInOutCosine"});
           if (!collapsed || object.destroyed) return;
         }
         image.texture = texture;
         image.width = swap ? 0 : previous.width;
-        image.height = object.cardHeight;
-        image.alpha = swap ? 0 : previous.alpha ?? 1;
+        image.height = object.imageHeight;
         await animation.animate([
-          {parent: image, attribute: "width", to: object.cardWidth},
-          {parent: image, attribute: "alpha", to: 1}
+          {parent: image, attribute: "width", to: object.imageWidth}
         ], {name, duration: 250, easing: "easeInOutCosine"});
       } finally {
         if (!object.destroyed && object.flipAnimation === name) {
           image.texture = texture;
-          image.width = object.cardWidth;
-          image.height = object.cardHeight;
-          image.alpha = 1;
+          image.width = object.imageWidth;
+          image.height = object.imageHeight;
           delete object.flipAnimation;
           delete object.flipHUDPosition;
           this.positionHUD({animate: true});
@@ -686,6 +693,10 @@ export function registerCardCanvas() {
       const previousTop = animate ? this.hud.getBoundingClientRect().top : undefined;
       this.hudAnimation?.cancel();
       this.hudAnimation = null;
+      const zoom = canvas.stage.scale.x;
+      const scale = zoom * (game.settings.get(MODULE_ID, "fixedHUDSize")
+        ? Math.max(canvas.dimensions.uiScale, 1 / zoom) : canvas.dimensions.uiScale);
+      this.hud.style.transform = `scale(${scale})`;
       const heldPosition = object.rotationHUDPosition ?? object.flipHUDPosition;
       if (heldPosition) {
         this.hud.style.left = heldPosition.left;
@@ -694,13 +705,9 @@ export function registerCardCanvas() {
       }
       const bounds = object.getBounds();
       const rect = canvas.app.view.getBoundingClientRect();
-      const zoom = canvas.stage.scale.x;
       const bottom = bounds.y + bounds.height;
-      const scale = zoom * (game.settings.get(MODULE_ID, "fixedHUDSize")
-        ? Math.max(canvas.dimensions.uiScale, 1 / zoom) : canvas.dimensions.uiScale);
       const width = this.hud.offsetWidth * scale;
       const height = this.hud.offsetHeight * scale;
-      this.hud.style.transform = `scale(${scale})`;
       this.hud.style.left = `${Math.max(4, Math.min(innerWidth - width - 4, bounds.x + rect.left + bounds.width / 2 - width / 2))}px`;
       this.hud.style.top = `${Math.max(4, Math.min(innerHeight - height - 4, bottom + rect.top + 4 * scale))}px`;
       if (animate && Math.abs(parseFloat(this.hud.style.top) - previousTop) > 0.01

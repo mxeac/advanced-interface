@@ -8,14 +8,16 @@ const NAME_LABELS = [
   ".group-header > .label", ".combatant-name", ".playlist-name", ".sound-name", ".player-name",
   ".compendium-name strong", ".compendium-footer .source", ".advanced-interface-scene-level > .ellipsis"
 ].join(", ");
+const CARD_LABELS = ":is(.cards-header, ol[data-cards] > li[data-card-id])"
+  + " > :is(.name, .type, .suit, .value, span.drawn, span.faces)";
 const tooltipPanels = new WeakSet();
 const generatedTooltips = new WeakMap();
 
-function enableTruncatedNameTooltips(app, element) {
-  if (!isManagedSidebarTab(app) || tooltipPanels.has(element)) return;
+function enableTruncatedTooltips(element, selector) {
+  if (tooltipPanels.has(element)) return;
   tooltipPanels.add(element);
   element.addEventListener("pointerover", event => {
-    const label = event.target.closest(NAME_LABELS);
+    const label = event.target.closest(selector);
     if (!label || !element.contains(label) || generatedTooltips.has(label)
       || event.target.closest("[data-tooltip], [data-tooltip-text], [data-tooltip-html], [title]")) return;
     const style = label.ownerDocument.defaultView.getComputedStyle(label);
@@ -25,7 +27,7 @@ function enableTruncatedNameTooltips(app, element) {
     label.dataset.tooltipText = text;
   }, {capture: true, passive: true});
   element.addEventListener("pointerout", event => {
-    const label = event.target.closest(NAME_LABELS);
+    const label = event.target.closest(selector);
     if (!label || !generatedTooltips.has(label) || label.contains(event.relatedTarget)) return;
     if (label.dataset.tooltipText === generatedTooltips.get(label)) delete label.dataset.tooltipText;
     generatedTooltips.delete(label);
@@ -205,7 +207,10 @@ function syncPartyButton(closing) {
 }
 
 export function registerInterfaceComponents() {
-  Hooks.on("renderAbstractSidebarTab", enableTruncatedNameTooltips);
+  Hooks.on("renderAbstractSidebarTab", (app, element) => {
+    if (isManagedSidebarTab(app)) enableTruncatedTooltips(element, NAME_LABELS);
+  });
+  Hooks.on("renderCardsConfig", (_app, element) => enableTruncatedTooltips(element, CARD_LABELS));
   Hooks.once("ready", () => {
     const setAnchor = game.tooltip._setAnchor;
     // Tooltips open below their element, flipping above when there is no room below.

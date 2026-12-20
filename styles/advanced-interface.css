@@ -25,336 +25,106 @@
   width: auto;
 }
 
-.advanced-interface-card-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding-block: 4px;
-  flex: 0 0 auto;
+.cards-config.deck .tab.cards,
+.cards-config:is(.hand, .pile) .window-content > div:has(> .cards-header) {
+  min-width: 0;
+  overflow-x: auto;
 }
 
-.advanced-interface-card-toolbar > input {
-  min-width: 70px;
-  flex: 1;
+.cards-config.deck .tab.cards > :is(.cards-header, ol[data-cards]) {
+  min-width: 686px;
 }
 
-.advanced-interface-stack-header {
-  display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
+.cards-config:is(.hand, .pile) .window-content > div > :is(.cards-header, ol[data-cards]) {
+  min-width: 614px;
 }
 
-.advanced-interface-stack-header img {
+.cards-config:is(.deck, .hand, .pile) :is(.cards-header, ol[data-cards] > li[data-card-id]) {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.cards-config:is(.deck, .hand, .pile) :is(.cards-header, ol[data-cards] > li[data-card-id])
+  > :is(.sort-mode, .face, .type, .suit, .value, .drawn, .faces, .controls) {
+  flex: 0 0 64px;
   width: 64px;
-  height: 64px;
-  object-fit: contain;
-  cursor: pointer;
-  border: 0;
-}
-
-.advanced-interface-stack-header input {
-  font-size: 18px;
-  height: 48px;
-  line-height: 48px;
   min-width: 0;
-}
-
-.advanced-interface-card-faces .face-control {
-  flex: 0 0 32px;
-  height: 32px;
-  padding: 0;
-}
-
-.advanced-interface-card-face legend {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 5px;
-}
-
-.advanced-interface-card-face legend input,
-.advanced-interface-card-face legend .face-control {
-  height: 24px;
-}
-
-.advanced-interface-card-face legend .face-control {
-  flex-basis: 24px;
-}
-
-.advanced-interface-stack-sheet .window-content {
-  min-height: 0;
-  gap: 8px;
-}
-
-.advanced-interface-stack-sheet .tab.active {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.advanced-interface-stack-sheet .tab[data-tab="configuration"] {
-  padding-top: 8px;
-}
-
-.advanced-interface-stack-sheet .advanced-interface-stack-cards.active {
-  flex: 1;
-  gap: 8px;
-  overflow: hidden;
-  max-height: 60vh;
-}
-
-.advanced-interface-stack-sheet .advanced-interface-card-search {
-  margin-block: 8px;
-}
-
-.advanced-interface-stack-sheet ol[data-cards] {
-  flex: 1;
-  min-height: 0;
-  padding: 0;
-  margin: 0;
-  overflow-y: auto;
-}
-
-.advanced-interface-stack-sheet .advanced-interface-card-columns,
-.advanced-interface-stack-sheet ol[data-cards] > li[data-card-id] {
-  display: grid;
-  grid-template-columns: 56px minmax(80px, 3fr) repeat(3, minmax(56px, 1fr)) 56px;
-  gap: 0;
-  align-items: center;
-  min-width: 0;
-  padding: 4px 0;
-}
-
-.advanced-interface-stack-sheet.deck .advanced-interface-card-columns,
-.advanced-interface-stack-sheet.deck ol[data-cards] > li[data-card-id] {
-  grid-template-columns: 56px minmax(80px, 3fr) repeat(3, minmax(56px, 1fr)) 56px 56px 56px;
-}
-
-.advanced-interface-card-columns {
-  font-size: inherit;
-  padding-right: var(--advanced-interface-card-scrollbar, 0px) !important;
-}
-
-.advanced-interface-stack-sheet .advanced-interface-card-columns {
-  padding-block: 3px;
-}
-
-.advanced-interface-card-columns > .sort {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-}
-
-.advanced-interface-card-columns .advanced-interface-card-toolbar {
-  justify-content: center;
-  padding: 0;
-}
-
-.advanced-interface-card-columns > :not(.name),
-.advanced-interface-stack-sheet ol[data-cards] > li > :not(.name) {
+  padding-right: 0;
   text-align: center;
 }
 
-.advanced-interface-stack-sheet ol[data-cards] > li[data-card-id] {
-  height: var(--card-height);
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  flex: 0 0 auto;
-}
-
-.advanced-interface-stack-sheet:not(.advanced-interface-card-gallery) ol[data-cards] {
-  margin-bottom: 0;
-}
-
-.advanced-interface-stack-sheet ol[data-cards] > li[hidden] {
-  display: none;
-}
-
-.advanced-interface-card-image {
-  position: relative;
-  display: block;
-}
-
-.advanced-interface-card-image img.face {
-  display: block;
-  float: none;
-  width: 40px;
-  height: auto;
-  margin: 0 auto;
-  object-fit: contain;
-  border: 0;
-}
-
-.advanced-interface-stack-sheet:not(.advanced-interface-card-gallery) .advanced-interface-card-image img.face {
-  width: calc(var(--card-height) * 2 / 3);
-  height: var(--card-height);
-}
-
-.advanced-interface-card-image button {
-  position: absolute;
-  inset: 0;
-  width: 100% !important;
-  height: 100% !important;
-  opacity: 0;
-  z-index: 1;
-  font-size: 30px;
-}
-
-.advanced-interface-card-image button:is(:hover, :focus-visible) {
-  opacity: 1;
-}
-
-.advanced-interface-card-image button:is(:hover, :focus-visible) ~ img {
-  opacity: 0.5;
-}
-
-.advanced-interface-stack-sheet.deck:not(.advanced-interface-card-gallery) .advanced-interface-card-play-action,
-.advanced-interface-stack-sheet:not(.advanced-interface-card-gallery) .advanced-interface-card-gallery-action {
-  display: none;
-}
-
-.advanced-interface-stack-sheet ol[data-cards] > li > .name {
-  min-width: 0;
-  font-weight: bold;
-  text-align: left;
-  line-height: 1.3;
-  overflow-wrap: anywhere;
-}
-
-.advanced-interface-stack-sheet ol[data-cards] > li > .drawn {
-  display: grid;
-  grid-template-columns: 24px;
-  justify-content: center;
-  justify-items: center;
-  align-items: center;
-}
-
-.advanced-interface-stack-sheet ol[data-cards] > li > .drawn input {
-  margin: 0;
-}
-
-.advanced-interface-stack-sheet ol[data-cards] > li > :is(.faces, .controls) {
-  display: flex;
-  justify-content: center;
-  gap: 2px;
-}
-
-.advanced-interface-stack-sheet ol[data-cards] > li > .controls {
-  padding: 0;
-}
-
-.advanced-interface-stack-sheet ol[data-cards] > li > .faces {
-  flex-direction: column;
-  align-items: center;
-  gap: 0;
-}
-
-.advanced-interface-stack-sheet ol[data-cards] > li > .faces button {
-  height: 16px;
-  flex-basis: 16px;
-}
-
-.advanced-interface-stack-sheet ol[data-cards] button {
-  width: 24px;
-  height: 24px;
-  min-height: 0;
-  flex: 0 0 24px;
-  padding: 0;
-  margin: 0;
-}
-
-.advanced-interface-stack-sheet :is(.advanced-interface-card-columns, ol[data-cards]) button {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-}
-
-.advanced-interface-stack-sheet:not(.advanced-interface-card-gallery) :is(.advanced-interface-card-columns, .faces, .controls, .drawn) button {
-  font-size: var(--font-size-12);
-}
-
-.advanced-interface-stack-sheet:not(.advanced-interface-card-gallery) :is(.advanced-interface-card-columns, .controls) button {
-  width: 20px;
-  height: 20px;
-  min-height: 0;
-  flex-basis: 20px;
-}
-
-.advanced-interface-card-toolbar button {
-  width: auto;
-  padding: 0;
+.cards-config:is(.deck, .hand, .pile) :is(.cards-header, ol[data-cards] > li[data-card-id])
+  > :is(.name, .type, .suit, .value, span.drawn, span.faces) {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.advanced-interface-stack-sheet .form-footer {
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-}
-
-.advanced-interface-card-sheet,
-.advanced-interface-card-scry,
-.advanced-interface-card-layout {
-  max-width: calc(100vw - 16px);
-  max-height: calc(100dvh - 16px);
-}
-
-.advanced-interface-stack-sheet.advanced-interface-card-gallery ol[data-cards] {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-content: start;
-  gap: 8px;
-  padding: 4px;
-}
-
-.advanced-interface-stack-sheet.advanced-interface-card-gallery ol[data-cards] > li[data-card-id] {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 4px;
+.cards-config:is(.deck, .hand, .pile) :is(.cards-header, ol[data-cards] > li[data-card-id]) > .name {
+  flex: 0 0 172px;
+  width: 172px;
   min-width: 0;
+  margin-left: 0;
+  text-align: left;
+}
+
+.cards-config:is(.hand, .pile) .cards-header {
+  overflow-y: auto;
+  padding-right: 0;
+  scrollbar-gutter: stable;
+}
+
+.cards-config:is(.hand, .pile) :is(.cards-header, ol[data-cards] > li[data-card-id]) > .name {
+  flex: 1 1 172px;
+}
+
+.cards-config:is(.hand, .pile) ol[data-cards] > li[data-card-id]:not(:has(> .type)) > .faces {
+  margin-left: 216px;
+}
+
+.cards-config ol[data-cards] > li[data-card-id] {
+  position: relative;
+}
+
+.cards-config ol[data-cards] > li[data-card-id] > .advanced-interface-preview-card {
+  position: absolute;
+  top: 50%;
+  left: 20px;
+  z-index: 1;
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  transform: translateY(-50%);
+  border: 0;
+  background: transparent;
+  color: white;
+  box-shadow: none;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.cards-config ol[data-cards] > li[data-card-id] > .face:hover ~ .advanced-interface-preview-card,
+.cards-config ol[data-cards] > li[data-card-id] > .advanced-interface-preview-card:hover,
+.cards-config ol[data-cards] > li[data-card-id] > .advanced-interface-preview-card:focus-visible {
+  opacity: 1;
+}
+
+.advanced-interface-recall-card {
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  margin-inline: auto;
   padding: 0;
   border: 0;
   background: transparent;
-  position: relative;
-  height: auto;
-  min-height: 0;
-  flex: none;
+  box-shadow: none;
 }
 
-.advanced-interface-stack-sheet.advanced-interface-card-gallery .advanced-interface-card-image img.face {
-  flex: none;
-  width: 100%;
-  height: auto;
-  max-width: none;
-  object-fit: contain;
-  border: 0;
-}
-
-.advanced-interface-stack-sheet.advanced-interface-card-gallery ol[data-cards] > li > .name {
-  flex: none;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  text-align: center;
-}
-
-.advanced-interface-stack-sheet.advanced-interface-card-gallery ol[data-cards] > li > :is(.type, .suit, .value, .drawn, .faces, .controls),
-.advanced-interface-stack-sheet.advanced-interface-card-gallery .advanced-interface-card-list-action {
-  display: none;
-}
-
-.advanced-interface-card-gallery .advanced-interface-card-columns {
-  display: flex;
-  justify-content: space-between;
-}
-
-.advanced-interface-card-gallery .advanced-interface-card-columns > :not(.sort, .advanced-interface-card-toolbar) {
-  display: none;
-}
-
-.advanced-interface-card-gallery .advanced-interface-card-image button {
-  font-size: 46px;
+.advanced-interface-card-layout {
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
 }
 
 .advanced-interface-card-layout .form-group > .form-fields {
@@ -368,21 +138,6 @@
 .advanced-interface-card-deal input[type="checkbox"][name="to"] {
   --checkbox-size: var(--font-size-20);
   font-size: var(--font-size-14);
-}
-
-@media (max-width: 620px) {
-  .advanced-interface-stack-sheet:not(.advanced-interface-card-gallery) ol[data-cards] > li[data-card-id],
-  .advanced-interface-stack-sheet:not(.advanced-interface-card-gallery) .advanced-interface-card-columns {
-    grid-template-columns: 56px minmax(65px, 1fr) 56px;
-  }
-  .advanced-interface-stack-sheet.deck:not(.advanced-interface-card-gallery) ol[data-cards] > li[data-card-id],
-  .advanced-interface-stack-sheet.deck:not(.advanced-interface-card-gallery) .advanced-interface-card-columns {
-    grid-template-columns: 56px minmax(65px, 1fr) 56px 56px 56px;
-  }
-  .advanced-interface-stack-sheet:not(.advanced-interface-card-gallery) ol[data-cards] > li > :is(.type, .suit, .value),
-  .advanced-interface-card-columns > :is(.type, .suit, .value) {
-    display: none;
-  }
 }
 
 .advanced-interface-card-hud {
@@ -480,57 +235,6 @@
   flex: 0 0 auto;
   margin-inline-start: auto;
   min-width: 32px;
-}
-
-.advanced-interface-card-scry .window-content,
-.advanced-interface-card-scry .standard-form {
-  min-height: 0;
-}
-
-.advanced-interface-card-scry .standard-form {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  flex: 1;
-}
-
-.advanced-interface-card-scry h3 {
-  font-size: 18px;
-  line-height: 1.3;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.advanced-interface-scry-list {
-  flex: 1;
-  min-height: 0;
-  padding: 0;
-  margin: 0;
-  overflow-y: auto;
-}
-
-.advanced-interface-scry-list li {
-  display: grid;
-  grid-template-columns: 72px minmax(0, 1fr) 32px 32px 32px;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.advanced-interface-scry-list img {
-  width: 72px;
-  height: 100px;
-  object-fit: contain;
-  border: 0;
-}
-
-.advanced-interface-scry-list li > span {
-  overflow-wrap: anywhere;
-}
-
-.advanced-interface-card-scry .form-footer {
-  flex-wrap: wrap;
 }
 
 /* Third-party popouts and embedded panel contents retain their own styles. */
