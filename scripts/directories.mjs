@@ -1,6 +1,7 @@
 import {decorateCompendiumIcons, decorateDocumentIcons, decorateFolderIcons, decoratePlaceableRowIcons, decoratePlaceableSearchIcons} from "./interface-components.mjs";
 import {AdvancedSidebar} from "./sidebar.mjs";
 import {createNavigationToggle, selectNavigationToken} from "./actor-navigation.mjs";
+import {installDirectoryDropIndicators} from "./directory-drop-indicators.mjs";
 import {createButton, createIcon, isManagedSidebarTab, localize, reportError, setButtonTooltip, syncDisclosure,
   sidebarDocuments} from "./helper.mjs";
 
@@ -386,6 +387,7 @@ function decoratePrimaryPartyButtons(app, element) {
 }
 
 Hooks.on("renderAbstractSidebarTab", (app, element) => {
+  if (isManagedSidebarTab(app)) installDirectoryDropIndicators(app, element);
   if (isManagedSidebarTab(app) || element.classList.contains("compendium-directory")) setSearchPlaceholders(element);
   element.classList.toggle("advanced-interface-native-panel", !isManagedSidebarTab(app));
   if (!isManagedSidebarTab(app)) return;

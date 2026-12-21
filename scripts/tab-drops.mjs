@@ -7,6 +7,7 @@ const DROP_TARGET = "advanced-interface-drop-target";
 // Drag data can only be read on dragstart and drop, so the payload is kept for dragover checks.
 let dragData = null;
 let highlighted = null;
+const dragDocuments = new WeakSet();
 
 function parseDragData(text) {
   try {
@@ -16,17 +17,39 @@ function parseDragData(text) {
   }
 }
 
-function acceptedType(app) {
+export function directoryDropType(app) {
   const {DocumentDirectory, tabs} = foundry.applications.sidebar;
   if (app instanceof DocumentDirectory) return app.documentName;
   if (app instanceof tabs.CompendiumDirectory) return "Compendium";
   return null;
 }
 
+export function getDirectoryDragData() {
+  return dragData;
+}
+
+export function trackDirectoryDragData(doc) {
+  if (dragDocuments.has(doc)) return;
+  dragDocuments.add(doc);
+  // Sheets and directories often stop dragstart from bubbling, so capture the payload as it is set.
+  doc.addEventListener("dragstart", event => {
+    dragData = null;
+    const transfer = event.dataTransfer;
+    if (!transfer) return;
+    const setData = transfer.setData;
+    transfer.setData = function(format, data) {
+      if (format === "text/plain") dragData = parseDragData(data);
+      return setData.call(this, format, data);
+    };
+  }, {capture: true});
+  doc.addEventListener("dragend", () => { dragData = null; }, {capture: true});
+  doc.addEventListener("drop", () => queueMicrotask(() => { dragData = null; }), {capture: true});
+}
+
 function dropDirectory(entry, data) {
   if (!entry || !data?.type) return null;
   const app = ui[entry.querySelector("[data-tab]")?.dataset.tab];
-  const type = acceptedType(app);
+  const type = directoryDropType(app);
   if (!type || !app._canDragDrop(".directory-item")) return null;
   if (data.type === type) return app;
   if (data.type !== "Folder" || !data.uuid) return null;
@@ -42,17 +65,7 @@ function highlight(entry) {
 }
 
 export function registerTabDrops() {
-  // Sheets and directories often stop dragstart from bubbling, so the payload is captured as it is set.
-  document.addEventListener("dragstart", event => {
-    dragData = null;
-    const transfer = event.dataTransfer;
-    if (!transfer) return;
-    const setData = transfer.setData;
-    transfer.setData = function(format, data) {
-      if (format === "text/plain") dragData = parseDragData(data);
-      return setData.call(this, format, data);
-    };
-  }, {capture: true});
+  trackDirectoryDragData(document);
   document.addEventListener("dragover", event => {
     const entry = event.target.closest?.(TAB_ENTRY) ?? null;
     const app = dropDirectory(entry, dragData);

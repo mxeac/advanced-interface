@@ -28,6 +28,7 @@ The Foundry sidebar becomes a flexible multi-panel workspace.
 - Open supported panels in detached windows.
 - Preserve panel positions and visibility per user.
 - Drop documents or folders onto matching sidebar tabs.
+- Preview folder and document drop positions without changing Foundry's sorting behavior.
 - Reset the entire sidebar layout from the Settings panel.
 
 Additional panels provide notifications, player controls, world time, volume controls, scene controls, and placeables.
@@ -49,7 +50,7 @@ Notification pips can be configured to pulse for a custom duration.
 
 ### Playing Cards
 
-Deck, hand, and pile sheets use aligned 64-pixel card columns with 8-pixel gaps and scroll horizontally when needed. Hand and pile name columns expand to use available space. Truncated text shows its full contents in a tooltip. Hover over a card to preview its visible artwork. Editable world decks also provide a recall button for drawn cards.
+Truncated text shows its full contents in a tooltip. Hover over a card to preview its visible artwork. Editable world decks also provide a recall button for drawn cards.
 
 - Use the dnd5e-style deal dialog with top, bottom, and random draw modes.
 - Add a Player Hand shortcut for each user.

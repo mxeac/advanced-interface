@@ -628,6 +628,7 @@ body .advanced-interface-badged-button::before {
 
 /* Open tabs stretch across the row, so the pip stays pinned to the leader icon instead of the row's last action. */
 #sidebar.advanced-interface > #sidebar-tabs > menu > li > .notification-pip {
+  top: -2px;
   left: 24px;
   right: auto;
   z-index: 2;
@@ -1503,11 +1504,42 @@ body.detached .advanced-interface-matched-popout:has(> .advanced-interface-panel
   padding-block-end: 0;
 }
 
+#sidebar.advanced-interface #sidebar-content > .sidebar-tab.advanced-interface-directory-drop-zone.advanced-interface-chat-style.directory > .directory-list,
+.advanced-interface-directory-drop-zone.directory .directory-list {
+  padding-block-end: 24px;
+}
+
 .advanced-interface-chat-style .combat-tracker {
   padding: 0 var(--advanced-interface-scroll-gap, 0px) 0 0;
 }
 
 /* Directory cards, scene indicators, and folder headers. */
+body > .advanced-interface-directory-drop-line {
+  position: fixed;
+  z-index: 10000;
+  height: 4px;
+  pointer-events: none;
+}
+
+body > .advanced-interface-directory-drop-line > svg {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 100%;
+  height: 18px;
+  transform: translateY(-50%);
+  overflow: visible;
+}
+
+body > .advanced-interface-directory-drop-line > svg > path {
+  fill: var(--advanced-interface-drop-color, #4f4fff);
+  stroke: var(--advanced-interface-drop-outline-color, var(--advanced-interface-tab-color));
+  stroke-opacity: 0.35;
+  stroke-width: 2px;
+  stroke-linejoin: round;
+  paint-order: fill stroke;
+}
+
 .advanced-interface-chat-style .directory-item.entry,
 .advanced-interface-chat-style .combatant,
 .advanced-interface-chat-style .placeable-entry,
@@ -1537,6 +1569,17 @@ body.detached .advanced-interface-matched-popout:has(> .advanced-interface-panel
 .advanced-interface-chat-style :is(.directory-list, .subdirectory, .advanced-interface-navigation-scenes) > .directory-item:not(:last-child),
 .advanced-interface-chat-style .combat-tracker > .combatant:not(:last-child) {
   margin-block-end: 4px;
+}
+
+.advanced-interface-directory-dragging :is(.directory-list, .subdirectory) > .directory-item + .directory-item {
+  position: relative;
+}
+
+.advanced-interface-directory-dragging :is(.directory-list, .subdirectory) > .directory-item + .directory-item::before {
+  content: "";
+  position: absolute;
+  inset: -4px 0 auto;
+  height: 4px;
 }
 
 .advanced-interface-chat-style.directory .directory-item.folder .directory-item.folder {
@@ -4079,17 +4122,18 @@ body #sidebar.advanced-interface > #sidebar-tabs [data-tab]::before {
 .advanced-interface-chat-style :is(.advanced-interface-card, .directory-item.entry, .combatant, .placeable-entry, .global-control, .advanced-interface-scene-levels > ul > li):is(:hover, :focus-within):not(:has(.advanced-interface-card:is(:hover, :focus-within))),
 :is(.chat-sidebar .chat-log, .chat-popout > .window-content) > .chat-message.advanced-interface-card:is(:hover, :focus-within),
 .advanced-interface-chat-style .directory-item.folder > .folder-header:is(:hover, :focus-within),
-.advanced-interface-calendar:hover {
-  outline: 1px solid var(--advanced-interface-hover-color);
-  outline-offset: -1px;
-}
-
+.advanced-interface-calendar:hover,
+.advanced-interface-directory-drop-inside,
 .advanced-interface-chat-style :is(.advanced-interface-card, .directory-item.entry, .combatant, .placeable-entry, .global-control, .advanced-interface-scene-levels > ul > li):is(.context, .active, .advanced-interface-card-menu-open, :active):not(:hover, :focus-within):not(:has(.advanced-interface-card:active)),
 .advanced-interface-chat-style .directory-item.folder:is(.context, .active) > .folder-header:not(:hover, :focus-within),
 .advanced-interface-chat-style .directory-item.folder > .folder-header:is(.context, .active, .advanced-interface-card-menu-open, :active):not(:hover, :focus-within),
 :is(.chat-sidebar .chat-log, .chat-popout > .window-content) > .chat-message.advanced-interface-card:is(.context, .advanced-interface-card-menu-open, :active):not(:hover, :focus-within) {
-  outline: 1px solid var(--advanced-interface-selected-color);
-  outline-offset: -1px;
+  outline: 2px solid var(--advanced-interface-hover-color);
+  outline-offset: -2px;
+
+  &:is(.context, .active, .advanced-interface-card-menu-open, :active, .directory-item.folder:is(.context, .active) > .folder-header):not(:hover, :focus-within) {
+    outline-color: var(--advanced-interface-selected-color);
+  }
 }
 
 .advanced-interface-chat-style.journal-sidebar {

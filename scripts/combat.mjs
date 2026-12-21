@@ -23,12 +23,10 @@ Hooks.once("init", () => {
 });
 
 function iconButton(doc, {action, icon, label, combatId, disabled = false, text, className = ""}) {
-  const button = doc.createElement("button");
-  button.type = "button";
-  button.className = `inline-control ${text === undefined ? `icon fa-solid ${icon}` : ""} ${className}`.trim();
+  const button = createButton(doc, `inline-control ${text === undefined ? `icon fa-solid ${icon}` : ""} ${className}`.trim(),
+    {label});
   if (action) button.dataset.action = action;
   if (combatId) button.dataset.combatId = combatId;
-  if (label) setButtonTooltip(button, label);
   if (text !== undefined) button.textContent = text;
   button.disabled = disabled;
   return button;
