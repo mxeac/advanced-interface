@@ -107,6 +107,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
   #controlTransitions = new WeakMap();
   #orientationAnimations = new WeakMap();
   #panelLayer = 0;
+  #panelLayers = new Map();
   #layoutObserver;
   #layoutMenu;
   #scrollbarSpace;
@@ -195,7 +196,9 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
     const syncForeground = event => {
       if (!(event.target instanceof Element)) return;
       const panel = event.target.closest("#sidebar-content > .sidebar-tab");
-      if (panel && this.element.contains(panel)) this.#raisePanel(panel.dataset.tab);
+      const entry = event.target.closest("#sidebar-tabs > menu > li");
+      const tab = panel?.dataset.tab ?? entry?.querySelector("[data-tab]")?.dataset.tab;
+      if (tab && this.element.contains(panel ?? entry)) this.#raisePanel(tab);
       if (!this.element.contains(event.target) || ui.activeWindow === this) return;
       const ApplicationV2 = foundry.applications.api.ApplicationV2;
       const layer = ++ApplicationV2._maxZ;
@@ -579,7 +582,12 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
     if (!this.#openTabs.has(tab)) return;
     const panel = Array.from(this.element.querySelector("#sidebar-content").children)
       .find(panel => panel.dataset.tab === tab);
-    if (panel) panel.style.zIndex = String(++this.#panelLayer);
+    if (!panel) return;
+    const entry = this.element.querySelector(`#sidebar-tabs [data-tab="${tab}"]`)?.closest("li");
+    const layer = String(++this.#panelLayer);
+    this.#panelLayers.set(tab, layer);
+    panel.style.zIndex = layer;
+    if (entry) entry.style.zIndex = layer;
   }
 
   closeTab(tab) {
@@ -613,6 +621,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
     this.#floatingTabs.delete(tab);
     this.#clearFloatingTab(tab);
     this.#openTabs.delete(tab);
+    this.#panelLayers.delete(tab);
     if (this.#openTabs.size && this.tabGroups.primary === tab) {
       this.tabGroups.primary = Array.from(this.#openTabs).at(-1);
     }
@@ -771,6 +780,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
           if (tab === protectedTab || !this.#openTabs.has(tab) || group.widths[index] <= 32) continue;
           this.#cancelTabFades(tab);
           this.#openTabs.delete(tab);
+          this.#panelLayers.delete(tab);
           automaticallyClosed.push(tab);
           const saved = group.widths[index] - 32;
           group.widths[index] = 32;
@@ -1179,8 +1189,10 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
       }
       entry.classList.toggle("advanced-interface-always-shown", this.#shown.has(button.dataset.tab));
       entry.classList.toggle("advanced-interface-pinned", this.#pinned.has(button.dataset.tab));
+      entry.style.zIndex = this.#panelLayers.get(button.dataset.tab) ?? "";
     }
     for (const panel of content.children) {
+      panel.style.zIndex = this.#panelLayers.get(panel.dataset.tab) ?? "";
       const width = panelWidth(panel.dataset.tab);
       if (width !== undefined) {
         const extra = isManagedSidebarTab({tabName: panel.dataset.tab})

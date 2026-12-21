@@ -1,9 +1,111 @@
-import {directoryDropType, getDirectoryDragData, trackDirectoryDragData} from "./tab-drops.mjs";
+import {reportError} from "./helper.mjs";
 
 const installedElements = new WeakSet();
 const installedDocuments = new WeakSet();
+const dragDocuments = new WeakSet();
+const autoScrollDocuments = new WeakMap();
+const SCROLL_EDGE = 32;
+const SCROLL_SPEED = 400;
+let dragData = null;
 let line;
 let highlightedFolder;
+
+function directoryDropType(app) {
+  const {DocumentDirectory, tabs} = foundry.applications.sidebar;
+  if (app instanceof DocumentDirectory) return app.documentName;
+  if (app instanceof tabs.CompendiumDirectory) return "Compendium";
+  return null;
+}
+
+export function trackDirectoryDragData(doc) {
+  if (dragDocuments.has(doc)) return;
+  dragDocuments.add(doc);
+  // Sheets and directories often stop dragstart from bubbling, so capture the payload as it is set.
+  doc.addEventListener("dragstart", event => {
+    dragData = null;
+    const transfer = event.dataTransfer;
+    if (!transfer) return;
+    const setData = transfer.setData;
+    transfer.setData = function(format, data) {
+      if (format === "text/plain") {
+        try {
+          dragData = JSON.parse(data || "null");
+        } catch {
+          dragData = null;
+        }
+      }
+      return setData.call(this, format, data);
+    };
+  }, {capture: true});
+  doc.addEventListener("dragend", () => { dragData = null; }, {capture: true});
+  doc.addEventListener("drop", () => queueMicrotask(() => { dragData = null; }), {capture: true});
+}
+
+function directoryAutoScroll(doc) {
+  if (autoScrollDocuments.has(doc)) return autoScrollDocuments.get(doc);
+  const view = doc.defaultView;
+  let active;
+  let direction = 0;
+  let frame;
+  let lastTime;
+  const stop = () => {
+    if (frame !== undefined) view.cancelAnimationFrame(frame);
+    frame = undefined;
+    lastTime = undefined;
+    direction = 0;
+  };
+  const tick = time => {
+    frame = undefined;
+    const root = active?.root;
+    if (!root?.isConnected || !direction || !dragData || !root.clientHeight) return stop();
+    const max = root.scrollHeight - root.clientHeight;
+    if ((direction < 0 && root.scrollTop <= 0) || (direction > 0 && root.scrollTop >= max)) return stop();
+    if (lastTime !== undefined) root.scrollTop += direction * SCROLL_SPEED * Math.min(time - lastTime, 50) / 1000;
+    lastTime = time;
+    frame = view.requestAnimationFrame(tick);
+  };
+  doc.addEventListener("dragover", event => {
+    if (!active || !dragData) return stop();
+    const other = event.target.closest?.(".sidebar-tab");
+    if (other && other !== active.element) {
+      active = undefined;
+      return stop();
+    }
+    const root = active.root;
+    if (!root.isConnected || !root.clientHeight || root.scrollHeight <= root.clientHeight) return stop();
+    const rect = root.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right) return stop();
+    const edge = Math.min(SCROLL_EDGE, rect.height / 2);
+    if (event.clientY < rect.top + edge) direction = -Math.min(1, (rect.top + edge - event.clientY) / edge);
+    else if (event.clientY > rect.bottom - edge) direction = Math.min(1, (event.clientY - rect.bottom + edge) / edge);
+    else return stop();
+    frame ??= view.requestAnimationFrame(tick);
+  }, {capture: true});
+  const end = () => {
+    active = undefined;
+    stop();
+  };
+  doc.addEventListener("dragend", end, {capture: true});
+  doc.addEventListener("drop", end, {capture: true});
+  doc.addEventListener("dragleave", event => {
+    if (!event.relatedTarget && !doc.elementFromPoint(event.clientX, event.clientY)) end();
+  }, {capture: true});
+  view.addEventListener("blur", end);
+  const activate = (app, element) => {
+    const type = directoryDropType(app);
+    const folder = dragData?.type === "Folder" && dragData.uuid
+      ? foundry.utils.fromUuidSync(dragData.uuid, {strict: false}) : null;
+    if (!dragData || (dragData.type !== type && folder?.type !== type) || !app._canDragDrop(".directory-list")) {
+      end();
+      return;
+    }
+    if (active?.element === element) return;
+    stop();
+    active = {element, root: element.querySelector(":scope > .window-content") ?? element};
+  };
+  autoScrollDocuments.set(doc, activate);
+  return activate;
+}
 
 function clearIndicator() {
   line?.remove();
@@ -153,9 +255,11 @@ function rootEntryPosition(app, list, source, collection) {
 }
 
 function updateIndicator(app, element, event) {
-  const data = getDirectoryDragData();
+  const data = dragData;
   const type = directoryDropType(app);
-  const list = event.target.closest?.(".directory-list");
+  const header = element.classList.contains("advanced-interface-bottom-row")
+    && event.target.closest?.(".directory-header");
+  const list = header ? element.querySelector(":scope > .directory-list") : event.target.closest?.(".directory-list");
   const row = event.target.closest?.(".directory-item");
   if (!data || !type || !list || !element.contains(list) || !app._canDragDrop(".directory-list")) {
     return clearIndicator();
@@ -174,13 +278,13 @@ function updateIndicator(app, element, event) {
     if ((!isFolder && !app._entryAlreadyExists(source))
       || (source.canUserModify && !source.canUserModify(game.user, "update"))) return clearIndicator();
     const bounds = list.getBoundingClientRect();
-    if (event.clientY < bounds.top || event.clientY > bounds.bottom) return clearIndicator();
+    if (!header && (event.clientY < bounds.top || event.clientY > bounds.bottom)) return clearIndicator();
     if (collection.sortingMode === "a") {
       const position = alphabeticalRootPosition(app, list, source, collection);
       return position ? showLine(position.row, position.before, list) : clearIndicator();
     }
     const padding = parseFloat(list.ownerDocument.defaultView.getComputedStyle(list).paddingBottom);
-    if (event.clientY < bounds.bottom - padding || event.clientY > bounds.bottom) return clearIndicator();
+    if (!header && (event.clientY < bounds.bottom - padding || event.clientY > bounds.bottom)) return clearIndicator();
     const lastRoot = [...list.children].filter(child =>
       child.matches(".directory-item.folder[data-folder-id], .directory-item[data-entry-id], .directory-item[data-pack]")
       && child.getClientRects().length
@@ -237,6 +341,7 @@ export function installDirectoryDropIndicators(app, element) {
   element.classList.add("advanced-interface-directory-drop-zone");
   const doc = element.ownerDocument;
   trackDirectoryDragData(doc);
+  const activateAutoScroll = directoryAutoScroll(doc);
   if (!installedDocuments.has(doc)) {
     installedDocuments.add(doc);
     const endDrag = () => {
@@ -249,8 +354,32 @@ export function installDirectoryDropIndicators(app, element) {
     doc.addEventListener("drop", endDrag, {capture: true});
   }
   for (const type of ["dragenter", "dragover"]) {
-    element.addEventListener(type, event => updateIndicator(app, element, event), {capture: true});
+    element.addEventListener(type, event => {
+      activateAutoScroll(app, element);
+      const data = dragData;
+      const header = element.classList.contains("advanced-interface-bottom-row")
+        && event.target.closest?.(".directory-header");
+      if (header && data && (data.type === directoryDropType(app) || data.type === "Folder")
+        && app._canDragDrop(".directory-list")) {
+        event.preventDefault();
+        if (type === "dragover") app._onDragOver(event);
+      }
+      updateIndicator(app, element, event);
+    }, {capture: true});
   }
+  element.addEventListener("drop", event => {
+    if (!element.classList.contains("advanced-interface-bottom-row")
+      || !event.target.closest?.(".directory-header") || !app._canDragDrop(".directory-list")) return;
+    const data = foundry.applications.ux.TextEditor.implementation.getDragEventData(event);
+    if (data.type !== directoryDropType(app) && data.type !== "Folder") return;
+    event.preventDefault();
+    event.stopPropagation();
+    try {
+      Promise.resolve(app._onDrop(event)).catch(reportError("Directory header drop"));
+    } catch (error) {
+      reportError("Directory header drop")(error);
+    }
+  }, {capture: true});
   element.addEventListener("dragleave", event => {
     const target = event.relatedTarget instanceof doc.defaultView.Node
       ? event.relatedTarget : doc.elementFromPoint(event.clientX, event.clientY);

@@ -261,17 +261,17 @@ body.theme-dark,
   --advanced-interface-hover-color: var(--advanced-interface-configured-hover-dark, #4f4fff);
   --advanced-interface-selected-color: var(--advanced-interface-configured-active-dark, #ff3f00);
   --advanced-interface-tab-color: var(--advanced-interface-toolbar-color);
-  --advanced-interface-toolbar-color: var(--color-cool-5);
-  --advanced-interface-card-color: var(--color-cool-5);
+  --advanced-interface-toolbar-color: var(--color-dark-1);
+  --advanced-interface-card-color: var(--color-dark-1);
   --advanced-interface-card-header-tint: 0 0 0;
   --advanced-interface-card-border-color: var(--color-dark-1);
   --advanced-interface-divider-color: var(--color-border);
-  --advanced-interface-resource-background: var(--color-cool-4);
+  --advanced-interface-resource-background: var(--color-dark-3);
   --advanced-interface-input-highlight: color-mix(in srgb, var(--advanced-interface-hover-color) 18%, transparent);
   /* Stock foundry2.css scopes these tokens to ProseMirror and #players.
      Custom dropdowns and floating player cards need equivalent theme bridges. */
-  --advanced-interface-dropdown-background: var(--color-cool-4);
-  --advanced-interface-dropdown-border: var(--color-cool-3);
+  --advanced-interface-dropdown-background: var(--color-dark-3);
+  --advanced-interface-dropdown-border: var(--color-dark-5);
   --advanced-interface-dropdown-hover: rgba(0, 0, 0, 0.25);
   --advanced-interface-player-idle-color: #baaddc;
   --advanced-interface-player-self-color: #c0eddb;
@@ -308,6 +308,14 @@ body.theme-light,
     --color-text-primary: #efe6d8;
     --color-text-secondary: #efe6d8;
     --color-text-emphatic: #efe6d8;
+  }
+
+  #chat-message > .editor-container {
+    --background-color: var(--color-dark-1);
+  }
+
+  .advanced-interface-settings-modal::backdrop {
+    background: rgb(from var(--color-dark-1) r g b / 75%);
   }
 }
 
@@ -444,11 +452,6 @@ body .advanced-interface-badged-button::before {
   background: var(--advanced-interface-disc-color, var(--advanced-interface-hover-color));
 }
 
-/* A tab under a drag it accepts looks hovered. */
-#sidebar.advanced-interface > #sidebar-tabs > menu > li.advanced-interface-drop-target > .advanced-interface-cutout-button > .advanced-interface-icon-disc {
-  opacity: 1;
-}
-
 #sidebar.advanced-interface:has(#sidebar-content.expanded) > #sidebar-tabs [data-tab][aria-pressed="true"] {
   --advanced-interface-disc-color: var(--advanced-interface-hover-color);
   color: var(--control-icon-color) !important;
@@ -462,7 +465,7 @@ body .advanced-interface-badged-button::before {
   opacity: 1 !important;
 }
 
-#sidebar.advanced-interface:has(#sidebar-content.expanded) > #sidebar-tabs > menu > li:is(.advanced-interface-panel-unmuted, .advanced-interface-drop-target) > [data-tab][aria-pressed="true"] > .advanced-interface-icon-disc {
+#sidebar.advanced-interface:has(#sidebar-content.expanded) > #sidebar-tabs > menu > li.advanced-interface-panel-unmuted > [data-tab][aria-pressed="true"] > .advanced-interface-icon-disc {
   opacity: 1;
 }
 
@@ -470,7 +473,7 @@ body .advanced-interface-badged-button::before {
   opacity: 1;
 }
 
-#sidebar.advanced-interface:has(#sidebar-content) > #sidebar-tabs > menu > li:not(.advanced-interface-panel-unmuted, .advanced-interface-drop-target) > [data-tab="advancedVolume"].fa-volume-xmark:not(:hover, :focus-visible, :active) {
+#sidebar.advanced-interface:has(#sidebar-content) > #sidebar-tabs > menu > li:not(.advanced-interface-panel-unmuted) > [data-tab="advancedVolume"].fa-volume-xmark:not(:hover, :focus-visible, :active) {
   --advanced-interface-disc-color: var(--advanced-interface-selected-color);
 }
 
@@ -663,7 +666,7 @@ body .advanced-interface-badged-button::before {
   transition: opacity var(--advanced-interface-hover-fade-duration) !important;
 }
 
-#sidebar.advanced-interface > #sidebar-tabs > menu > li.advanced-interface-pinned:not(:hover, :has(:focus-visible), :is(.advanced-interface-panel-unmuted, .advanced-interface-drop-target), .advanced-interface-always-shown),
+#sidebar.advanced-interface > #sidebar-tabs > menu > li.advanced-interface-pinned:not(:hover, :has(:focus-visible), .advanced-interface-panel-unmuted, .advanced-interface-always-shown),
 #sidebar.advanced-interface #sidebar-content > .sidebar-tab:not(:where(.compendium-directory)).advanced-interface-pinned:not(:hover, :has(:focus-visible), .advanced-interface-tab-unmuted, .advanced-interface-always-shown) {
   opacity: var(--ui-fade-opacity);
 }
@@ -677,11 +680,11 @@ body .advanced-interface-badged-button::before {
   transition: var(--advanced-interface-tab-transition);
 }
 
-#sidebar.advanced-interface.advanced-interface-pulsing-pips > #sidebar-tabs > menu > li:has(> .notification-pip.active):not(.advanced-interface-floating, .advanced-interface-tab-dragging, .advanced-interface-entry-fading, .advanced-interface-tab-returning):is(:hover, :has(:focus-visible), .advanced-interface-panel-unmuted, .advanced-interface-drop-target, .advanced-interface-always-shown) > :not(.notification-pip) {
+#sidebar.advanced-interface.advanced-interface-pulsing-pips > #sidebar-tabs > menu > li:has(> .notification-pip.active):not(.advanced-interface-floating, .advanced-interface-tab-dragging, .advanced-interface-entry-fading, .advanced-interface-tab-returning):is(:hover, :has(:focus-visible), .advanced-interface-panel-unmuted, .advanced-interface-always-shown) > :not(.notification-pip) {
   opacity: 1;
 }
 
-#sidebar.advanced-interface.advanced-interface-pulsing-pips > #sidebar-tabs > menu > li:has(> .notification-pip.active):not(:hover, :has(:focus-visible), .advanced-interface-floating, .advanced-interface-tab-dragging, .advanced-interface-entry-fading, .advanced-interface-tab-returning, .advanced-interface-panel-unmuted, .advanced-interface-drop-target) > .notification-pip.active {
+#sidebar.advanced-interface.advanced-interface-pulsing-pips > #sidebar-tabs > menu > li:has(> .notification-pip.active):not(:hover, :has(:focus-visible), .advanced-interface-floating, .advanced-interface-tab-dragging, .advanced-interface-entry-fading, .advanced-interface-tab-returning, .advanced-interface-panel-unmuted) > .notification-pip.active {
   animation: advanced-interface-notification-pulse var(--advanced-interface-pip-pulse-duration, 3s) ease-in-out infinite;
 }
 
@@ -750,7 +753,7 @@ body .advanced-interface-badged-button::before {
 
 #sidebar.advanced-interface > #sidebar-tabs [data-tab]:is(:hover, :focus-visible)::before,
 #sidebar.advanced-interface > #sidebar-tabs li:is(:hover, :has(:focus-visible)) > [data-tab]::before,
-#sidebar.advanced-interface > #sidebar-tabs :is(.advanced-interface-panel-unmuted, .advanced-interface-drop-target) > [data-tab]::before {
+#sidebar.advanced-interface > #sidebar-tabs .advanced-interface-panel-unmuted > [data-tab]::before {
   color: var(--advanced-interface-hover-color);
 }
 
@@ -767,7 +770,7 @@ body .advanced-interface-badged-button::before {
   opacity: 1;
 }
 
-#sidebar.advanced-interface > #sidebar-tabs > menu > li:is(.advanced-interface-panel-unmuted, .advanced-interface-drop-target),
+#sidebar.advanced-interface > #sidebar-tabs > menu > li.advanced-interface-panel-unmuted,
 #sidebar.advanced-interface > #sidebar-tabs > menu > li:has(:focus-visible) {
   opacity: 1;
 }
@@ -1500,13 +1503,13 @@ body.detached .advanced-interface-matched-popout:has(> .advanced-interface-panel
   padding: 0 var(--advanced-interface-scroll-gap, 0px) 4px 0;
 }
 
-#sidebar.advanced-interface #sidebar-content > .sidebar-tab.advanced-interface-bottom-row.advanced-interface-chat-style.directory > .directory-list {
-  padding-block-end: 0;
-}
-
 #sidebar.advanced-interface #sidebar-content > .sidebar-tab.advanced-interface-directory-drop-zone.advanced-interface-chat-style.directory > .directory-list,
 .advanced-interface-directory-drop-zone.directory .directory-list {
   padding-block-end: 24px;
+}
+
+#sidebar.advanced-interface #sidebar-content > .sidebar-tab.advanced-interface-bottom-row.advanced-interface-chat-style.directory > .directory-list {
+  padding-block-end: 0;
 }
 
 .advanced-interface-chat-style .combat-tracker {

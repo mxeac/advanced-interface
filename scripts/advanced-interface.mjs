@@ -19,7 +19,7 @@ import {registerSceneDocument} from "./scenes.mjs";
 import "./scrollbars.mjs";
 import {registerSettingsMenu} from "./settings-panel.mjs";
 import {AdvancedSidebar} from "./sidebar.mjs";
-import {registerTabDrops} from "./tab-drops.mjs";
+import {trackDirectoryDragData} from "./directory-drop-indicators.mjs";
 import {registerTokenEffects} from "./token-effects.mjs";
 import {registerHUDScale, syncHUDScale, stopFixedCanvasControls} from "./hud-scale.mjs";
 import {onRenderPlaceableHUDButtons, refreshTokenHUDBarBackgrounds, registerHUDAutoClose, syncTokenHUDBars}
@@ -64,7 +64,7 @@ Hooks.once("init", () => {
   registerUtilityPanels(AdvancedSidebar);
   registerSceneDocument();
   registerSettings();
-  registerTabDrops();
+  trackDirectoryDragData(document);
   CONFIG.ui.sidebar = AdvancedSidebar;
   CONFIG.ui.placeables = class AdvancedPlaceableDirectory extends CONFIG.ui.placeables {
     _canRender(options) {

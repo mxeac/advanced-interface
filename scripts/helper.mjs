@@ -71,7 +71,8 @@ export function getHighlightColor(state) {
   const active = state === "active";
   const variable = active ? "--advanced-interface-selected-color" : "--advanced-interface-hover-color";
   const value = getComputedStyle(document.getElementById("interface") ?? document.body).getPropertyValue(variable).trim();
-  return Number(foundry.utils.Color.fromString(value || (active ? "#ff3f00" : "#4f4fff")));
+  return Number(value ? foundry.utils.Color.fromString(value)
+    : getConfiguredColor(active ? "activeColor" : "hoverColor", getInterfaceTheme()));
 }
 
 export function getContrastForeground(color) {

@@ -25,10 +25,12 @@ The Foundry sidebar becomes a flexible multi-panel workspace.
 - Reorder, hide, show, pin, and unpin sidebar tabs.
 - Position panels on the left, center, or right.
 - Float panels and move them independently.
+- Keep each panel and its tab together when overlapping other panels.
 - Open supported panels in detached windows.
-- Preserve panel positions and visibility per user.
-- Drop documents or folders onto matching sidebar tabs.
+- Preserve docked panel positions and visibility per user.
+- Drop documents or folders in their matching directories, including onto the header of a bottom-docked directory to move them to the root.
 - Preview folder and document drop positions without changing Foundry's sorting behavior.
+- Scroll a directory by dragging near or beyond its edges.
 - Reset the entire sidebar layout from the Settings panel.
 
 Additional panels provide notifications, player controls, world time, volume controls, scene controls, and placeables.

@@ -352,7 +352,10 @@ export function createTimePanel(UtilityPanel) {
       if (!intercalary) {
         calendar.days.values.forEach(day => {
           const label = doc.createElement("abbr");
-          label.title = game.i18n.localize(day.name);
+          const name = game.i18n.localize(day.name);
+          label.setAttribute("aria-label", name);
+          label.dataset.tooltip = name;
+          label.dataset.tooltipDirection = "DOWN";
           label.textContent = game.i18n.localize(day.abbreviation || day.name).slice(0, 3);
           grid.append(label);
         });

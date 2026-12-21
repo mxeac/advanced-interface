@@ -41,13 +41,32 @@ function createOverlay(mesh) {
     holder.addChild(sprite, mask);
     sprite.mask = mask;
     mesh.addChild(holder);
-    return mesh._ringOverImage = {holder, sprite, mask, spectralFilter: null, shape: null};
+    const originalRenderVoid = mesh._renderVoid;
+    const hadOwnRenderVoid = Object.hasOwn(mesh, "_renderVoid");
+    // Foundry's culled void pass also renders mesh children, which would draw the image over overhead tiles.
+    const renderVoid = function(renderer) {
+        const visible = holder.visible;
+        holder.visible = false;
+        try {
+            return originalRenderVoid.call(this, renderer);
+        } finally {
+            holder.visible = visible;
+        }
+    };
+    mesh._renderVoid = renderVoid;
+    return mesh._ringOverImage = {
+        holder, sprite, mask, spectralFilter: null, shape: null, originalRenderVoid, hadOwnRenderVoid, renderVoid
+    };
 }
 
 function removeOverlay(mesh) {
     const overlay = mesh._ringOverImage;
     if (!overlay) return;
     mesh.texture = overlay.sprite.texture;
+    if (mesh._renderVoid === overlay.renderVoid) {
+        if (overlay.hadOwnRenderVoid) mesh._renderVoid = overlay.originalRenderVoid;
+        else delete mesh._renderVoid;
+    }
     pulsingSprites.delete(overlay.sprite);
     mesh.removeChild(overlay.holder);
     overlay.holder.destroy({children: true});
