@@ -57,7 +57,7 @@ function renderHandButtons() {
       row.querySelector(".advanced-interface-player-hand")?.remove();
       const user = game.users.get(row.dataset.userId);
       const hand = user && getPlayerHand(user);
-      if (!hand?.testUserPermission(game.user, "OBSERVER")) continue;
+      if (!hand?.testUserPermission(game.user, CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER)) continue;
       const button = createButton(row.ownerDocument, "advanced-interface-player-hand ui-control plain", {
         label: `${localize("PlayingCards.OpenHand")}: ${hand.name}`,
         onClick: () => hand.sheet.render({force: true}), context: "Player hand"

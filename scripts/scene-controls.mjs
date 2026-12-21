@@ -182,7 +182,8 @@ export function registerSceneControlTools() {
     get isVisible() {
       if (super.isVisible) return true;
       if (this.layer.active || this.hasPreview || !isLayerDisplayed("regions") || this.isFilteredOut) return false;
-      return this.document.testUserPermission(game.user, "OBSERVER") && (game.user.isGM || !this.document.hidden);
+      return this.document.testUserPermission(game.user, CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER)
+        && (game.user.isGM || !this.document.hidden);
     }
   };
   Hooks.on("getSceneControlButtons", controls => {

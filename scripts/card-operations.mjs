@@ -29,7 +29,9 @@ export function cardSortOrder(placements, selectedIds) {
 }
 
 function requireOwner(document, user) {
-  if (!document?.testUserPermission(user, "OWNER")) throw new Error("You do not own this card stack.");
+  if (!document?.testUserPermission(user, CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER)) {
+    throw new Error("You do not own this card stack.");
+  }
 }
 
 function resolveCard(uuid, {allowStack = false} = {}) {
@@ -139,7 +141,8 @@ export async function executeCardOperation(action, data, user = game.user) {
     const origin = game.cards.get(data.origin);
     const destination = game.cards.get(data.destination);
     requireOwner(origin, user);
-    if (!destination?.testUserPermission(user, "OBSERVER") || !Array.isArray(data.ids)) throw new Error("Invalid card transfer.");
+    if (!destination?.testUserPermission(user, CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER)
+      || !Array.isArray(data.ids)) throw new Error("Invalid card transfer.");
     const replacements = new Map();
     for (const id of data.ids) {
       const card = destination.cards.get(id);
