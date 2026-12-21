@@ -28,6 +28,7 @@ The Foundry sidebar becomes a flexible multi-panel workspace.
 - Keep each panel and its tab together when overlapping other panels.
 - Open supported panels in detached windows.
 - Preserve docked panel positions and visibility per user.
+- Right-click a card header with an Options button to open its menu instead of cycling the panel's pin and visibility.
 - Drop documents or folders in their matching directories, including onto the header of a bottom-docked directory to move them to the root.
 - Preview folder and document drop positions without changing Foundry's sorting behavior.
 - Scroll a directory by dragging near or beyond its edges.
@@ -41,6 +42,8 @@ The module adds focused controls for commonly used interface tasks:
 
 - Search and navigate actor and item directories.
 - View actors that can be controlled on the current scene.
+- Switch Quick Navigation between alphabetical and manual sorting; drag entries in manual mode to save a personal, scene-specific order.
+- Sort the Online and Offline player groups alphabetically or drag players into a personal manual order.
 - Open the primary party sheet directly from the interface.
 - Activate, deactivate, or stop viewing scenes from their entries.
 - Clear captured notifications from the Notifications panel.
@@ -55,7 +58,7 @@ Notification pips can be configured to pulse for a custom duration.
 Truncated text shows its full contents in a tooltip. Hover over a card to preview its visible artwork. Editable world decks also provide a recall button for drawn cards.
 
 - Use the dnd5e-style deal dialog with top, bottom, and random draw modes.
-- Add a Player Hand shortcut for each user.
+- Configure Player Hand shortcuts from player cards, including floating cards.
 - Place individual cards on the active canvas.
 - Flip, rotate, reverse, lock, hide, recall, and remove canvas cards.
 - Lay out a grid, triangle, or circle of cards from a source stack.

@@ -88,6 +88,14 @@ export function reportError(context) {
   return error => Hooks.onError(`Advanced Interface | ${context}`, error, {log: "error", notify: "error"});
 }
 
+export function getCardHeaderMenuButton(event) {
+  const card = event.target.closest(".advanced-interface-card");
+  const button = card?.querySelector(":scope > .advanced-interface-card-menu-button");
+  if (!button) return null;
+  const {top, bottom} = button.getBoundingClientRect();
+  return event.clientY >= top && event.clientY < bottom ? button : null;
+}
+
 /**
  * Create an icon button. A label sets its tooltip.
  * @param {Document} doc
@@ -114,6 +122,27 @@ export function setButtonTooltip(button, label) {
   // Module-managed icon controls use tooltips only, not accessible names.
   button.removeAttribute("aria-label");
   if (button.dataset.tooltip !== label) button.dataset.tooltip = label;
+}
+
+export function syncSortButton(button, alphabetical) {
+  button.classList.toggle("fa-arrow-down-a-z", alphabetical);
+  button.classList.toggle("fa-arrow-down-short-wide", !alphabetical);
+  setButtonTooltip(button, game.i18n.localize(alphabetical ? "SIDEBAR.SortModeAlpha" : "SIDEBAR.SortModeManual"));
+}
+
+export function listSortState(state) {
+  return Array.isArray(state) ? {mode: "m", ids: state} : state ?? {mode: "m", ids: []};
+}
+
+export function sortManualList(items, ids, getId) {
+  const positions = new Map(ids.map((id, index) => [id, index]));
+  return items.sort((a, b) => (positions.get(getId(a)) ?? Infinity) - (positions.get(getId(b)) ?? Infinity));
+}
+
+export function mergeManualOrder(previous, ids) {
+  const visible = new Set(ids);
+  const next = [...ids];
+  return previous.map(id => visible.has(id) ? next.shift() : id).concat(next);
 }
 
 export function setDisclosureTooltip(button, expanded) {

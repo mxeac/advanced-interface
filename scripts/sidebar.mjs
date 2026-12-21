@@ -1,7 +1,7 @@
 import {createPartySheetButton, decorateIconButtons} from "./interface-components.mjs";
 import {toggleAllVolumes} from "./playlists.mjs";
 import {clearNotifications} from "./utility-panels.mjs";
-import {DIRECTORY_VISIBILITY, MODULE_ID, createButton, createDirectoryToggle, getPanelSetting, isManagedSidebarTab, localize, reportError, setButtonTooltip, setPanelSettings, setVisibilityIcon, syncDirectoryVisibility} from "./helper.mjs";
+import {DIRECTORY_VISIBILITY, MODULE_ID, createButton, createDirectoryToggle, getCardHeaderMenuButton, getPanelSetting, isManagedSidebarTab, localize, reportError, setButtonTooltip, setPanelSettings, setVisibilityIcon, syncDirectoryVisibility} from "./helper.mjs";
 
 const PANEL_WIDTHS = {
   advancedNotifications: 352,
@@ -73,10 +73,15 @@ function fadeMilliseconds(element, property) {
 export function panelScrollbarSpace(sidebar) {
   const probe = sidebar.ownerDocument.createElement("div");
   probe.style.cssText = "position:absolute;width:100px;height:100px;overflow:scroll;visibility:hidden;pointer-events:none;border:0;padding:0";
+  const content = sidebar.ownerDocument.createElement("div");
+  content.style.cssText = "display:block;width:100%;height:200px;margin:0;padding:0;border:0";
+  probe.append(content);
   sidebar.append(probe);
   try {
     // Include the panel's 4px gap between its content and scrollbar.
-    return probe.offsetWidth - probe.clientWidth + 4;
+    const width = probe.getBoundingClientRect().width;
+    if (!width) throw new Error("Advanced Interface | Cannot measure a hidden sidebar scrollbar.");
+    return (width - content.getBoundingClientRect().width) / (width / 100) + 4;
   } finally {
     probe.remove();
   }
@@ -190,9 +195,16 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
     await super._onFirstRender(context, options);
     const {signal} = this.#documentListeners;
     this.element.classList.add("advanced-interface");
+    this.#scrollbarSpace = undefined;
     this.element.addEventListener("advanced-interface-panel-overflow", event => {
-      if (event.target.parentElement?.id === "sidebar-content") this.#syncPanels();
-    });
+      if (event.target.parentElement?.id !== "sidebar-content") return;
+      this.#scrollbarSpace = undefined;
+      this.#syncPanels();
+    }, {signal});
+    this.element.ownerDocument.defaultView.addEventListener("resize", () => {
+      this.#scrollbarSpace = undefined;
+      this.#syncPanels();
+    }, {signal});
     const syncForeground = event => {
       if (!(event.target instanceof Element)) return;
       const panel = event.target.closest("#sidebar-content > .sidebar-tab");
@@ -1221,6 +1233,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
         panel.addEventListener("contextmenu", event => {
           if (panel.dataset.tab === "advancedControls" || !isManagedSidebarTab({tabName: panel.dataset.tab})) return;
           if (!this.#openTabs.has(panel.dataset.tab)) return;
+          if (getCardHeaderMenuButton(event)) return;
           if (!event.target.closest("input, textarea, select, [contenteditable]")) event.preventDefault();
           this.#cyclePanelVisibility(panel.dataset.tab);
         }, {capture: true});

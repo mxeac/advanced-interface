@@ -1,7 +1,8 @@
 import {decorateIconButtons} from "./interface-components.mjs";
 import {panelWidth} from "./sidebar.mjs";
 import {createButton, getPanelSetting, localize, reportError, setButtonTooltip, syncDisclosure,
-  setPanelSettings, targetApp} from "./helper.mjs";
+  setPanelSettings, targetApp, syncSortButton, listSortState, sortManualList, mergeManualOrder} from "./helper.mjs";
+import {clearIndicator, showLine} from "./directory-drop-indicators.mjs";
 
 const report = reportError("Players panel");
 
@@ -116,8 +117,29 @@ function syncAllPlayerVideos() {
 /* -------------------------------------------- */
 
 const FLOATING_SETTING = "floatingPlayers";
+const PLAYER_SORT_SETTING = "playerSortOrder";
 const DRAG_THRESHOLD = 5;
 const floatingCards = new Map();
+let playerSortSaving = false;
+
+function playerSortState(group, orders = getPanelSetting(PLAYER_SORT_SETTING, {})) {
+  return listSortState(orders[group]);
+}
+
+async function updatePlayerSort(group, update) {
+  if (playerSortSaving) return;
+  playerSortSaving = true;
+  try {
+    const orders = getPanelSetting(PLAYER_SORT_SETTING, {});
+    const state = playerSortState(group, orders);
+    update(state);
+    orders[group] = state;
+    await setPanelSettings({[PLAYER_SORT_SETTING]: orders});
+  } finally {
+    playerSortSaving = false;
+    if (ui.players?.element) placePlayerHeadings(ui.players.element);
+  }
+}
 
 function floatingState() {
   return getPanelSetting(FLOATING_SETTING, {});
@@ -141,9 +163,9 @@ function playersPanelElement() {
   return players?.closest(".sidebar-tab") ?? players ?? null;
 }
 
-function overPlayersPanel(x, y) {
+function overPlayersPanel(x, y, doc = document) {
   const panel = playersPanelElement();
-  if (!panel?.offsetParent || panel.ownerDocument !== document) return false;
+  if (!panel?.offsetParent || panel.ownerDocument !== doc) return false;
   const rect = panel.getBoundingClientRect();
   return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
 }
@@ -189,7 +211,7 @@ function trackPlayerDrag(event, row, {start, end}) {
       game.tooltip?.deactivate?.();
       onMove = start?.(rect) ?? null;
     }
-    onMove?.(ev.clientX - offset.x, ev.clientY - offset.y);
+    onMove?.(ev.clientX - offset.x, ev.clientY - offset.y, ev);
   };
   const finish = ev => {
     if (ev.pointerId !== event.pointerId) return;
@@ -208,16 +230,42 @@ function onPanelPlayerPointerDown(event) {
   const row = event.target.closest("li.player[data-user-id]");
   if (!row || event.target.closest("button, a, input, select, textarea, [role='button'], .advanced-interface-card-actions")) return;
   event.preventDefault();
+  const list = row.parentElement;
+  const group = list.closest("#players-active") ? "online" : "offline";
+  const manual = playerSortState(group).mode === "m";
+  const targetAt = ev => {
+    const target = row.ownerDocument.elementFromPoint(ev.clientX, ev.clientY)?.closest("li.player[data-user-id]");
+    return target && target !== row && target.parentElement === list ? target : null;
+  };
   let ghost = null;
   trackPlayerDrag(event, row, {
     start: rect => {
       ghost = dragGhost(row, rect);
-      return (left, top) => Object.assign(ghost.style, {left: `${left}px`, top: `${top}px`});
+      return (left, top, ev) => {
+        Object.assign(ghost.style, {left: `${left}px`, top: `${top}px`});
+        const target = manual && !playerSortSaving ? targetAt(ev) : null;
+        if (!target) return clearIndicator();
+        const bounds = target.getBoundingClientRect();
+        showLine(target, ev.clientY < bounds.top + bounds.height / 2, list);
+      };
     },
     end: (ev, position, cancelled) => {
       ghost?.querySelector("video")?.removeAttribute("src");
       ghost?.remove();
-      if (cancelled || overPlayersPanel(ev.clientX, ev.clientY)) return;
+      clearIndicator();
+      if (cancelled) return;
+      if (overPlayersPanel(ev.clientX, ev.clientY, row.ownerDocument)) {
+        const target = manual && !playerSortSaving ? targetAt(ev) : null;
+        if (!target || !row.isConnected) return;
+        const before = [...list.children].map(entry => entry.dataset.userId);
+        const bounds = target.getBoundingClientRect();
+        list.insertBefore(row, ev.clientY < bounds.top + bounds.height / 2 ? target : target.nextSibling);
+        const ids = [...list.children].map(entry => entry.dataset.userId);
+        if (ids.some((id, index) => id !== before[index])) {
+          updatePlayerSort(group, state => { state.ids = mergeManualOrder(state.ids, ids); }).catch(report);
+        }
+        return;
+      }
       if (row.ownerDocument !== document) position = {left: undefined, top: undefined};
       openPlayerCard(row.dataset.userId, position).catch(report);
     }
@@ -253,8 +301,9 @@ class PlayerCardWindow extends foundry.applications.api.ApplicationV2 {
   _onFirstRender(context, options) {
     super._onFirstRender(context, options);
     this.element.addEventListener("pointerdown", this.#onPointerDown.bind(this));
-    const ContextMenu = foundry.applications.ux.ContextMenu.implementation;
-    new ContextMenu(this.element, ".player", ui.players?._getContextMenuOptions?.() ?? [], {fixed: true, jQuery: false});
+    ui.players._createContextMenu(ui.players._getContextMenuOptions, ".player", {
+      container: this.element, hookName: "getUserContextOptions", parentClassHooks: false, fixed: true
+    });
   }
 
   _onRender(context, options) {
@@ -517,6 +566,17 @@ function placePlayerHeadings(players) {
       });
       shutter.classList.add("advanced-interface-player-shutter");
       shutter.setAttribute("aria-controls", id);
+      const sort = players.ownerDocument.createElement("button");
+      sort.type = "button";
+      sort.className = "ui-control inline-control toggle-sort icon fa-solid advanced-interface-player-sort";
+      sort.addEventListener("click", event => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (playerSortSaving) return;
+        sort.disabled = true;
+        updatePlayerSort(group, state => { state.mode = state.mode === "a" ? "m" : "a"; })
+          .catch(report).finally(() => { sort.disabled = false; });
+      });
       const sync = () => {
         const expanded = playerGroupsExpanded[group];
         syncDisclosure(shutter, list, expanded);
@@ -527,8 +587,22 @@ function placePlayerHeadings(players) {
         playerGroupsExpanded[group] = !playerGroupsExpanded[group];
         sync();
       });
-      header.append(label, shutter);
+      header.append(label, sort, shutter);
       sync();
+    }
+    const state = playerSortState(group);
+    syncSortButton(header.querySelector(".advanced-interface-player-sort"), state.mode === "a");
+    const rows = group === "online" ? list.querySelector(":scope > .players-list") : list;
+    if (rows) {
+      const current = [...rows.children];
+      const sorted = [...current];
+      if (state.mode === "a") sorted.sort((a, b) => {
+        const first = game.users.get(a.dataset.userId);
+        const second = game.users.get(b.dataset.userId);
+        return first && second ? game.users.constructor._sortAlphabetical(first, second) : 0;
+      });
+      else sortManualList(sorted, state.ids, row => row.dataset.userId);
+      if (sorted.some((row, index) => row !== current[index])) rows.append(...sorted);
     }
     players.append(header, list);
   }

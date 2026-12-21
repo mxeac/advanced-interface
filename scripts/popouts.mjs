@@ -129,7 +129,8 @@ function syncDetachedPopoutSize(app) {
   }
   stopDetachedPopoutSizing(app);
   const content = element.querySelector(":scope > .window-content");
-  const scrollbarSpace = panelScrollbarSpace(element);
+  let scrollbarSpace = panelScrollbarSpace(element);
+  let scrollbarDirty = false;
   element.style.setProperty("--advanced-interface-detached-scrollbar-space", `${scrollbarSpace}px`);
   let frame;
   let requestedHeight;
@@ -158,6 +159,11 @@ function syncDetachedPopoutSize(app) {
     let height;
     mutations.disconnect();
     try {
+      if (scrollbarDirty) {
+        scrollbarSpace = panelScrollbarSpace(element);
+        element.style.setProperty("--advanced-interface-detached-scrollbar-space", `${scrollbarSpace}px`);
+        scrollbarDirty = false;
+      }
       element.style.setProperty("height", "auto", "important");
       element.style.setProperty("max-height", "none", "important");
       height = element.getBoundingClientRect().height;
@@ -208,6 +214,10 @@ function syncDetachedPopoutSize(app) {
   const schedule = () => {
     frame ??= view.requestAnimationFrame(update);
   };
+  const onWindowResize = () => {
+    scrollbarDirty = true;
+    schedule();
+  };
   const mutations = new view.MutationObserver(records => {
     if (records.some(record => record.type !== "attributes" || record.attributeName !== "style"
       || layoutStyles(record.oldValue) !== layoutStyles(record.target.getAttribute("style")))) schedule();
@@ -220,7 +230,7 @@ function syncDetachedPopoutSize(app) {
       resize.disconnect();
       finishResize();
       element.removeEventListener("load", schedule, true);
-      view.removeEventListener("resize", schedule);
+      view.removeEventListener("resize", onWindowResize);
       if (frame !== undefined) view.cancelAnimationFrame(frame);
     }
   });
@@ -228,7 +238,7 @@ function syncDetachedPopoutSize(app) {
   resize.observe(element);
   if (content) resize.observe(content);
   element.addEventListener("load", schedule, true);
-  view.addEventListener("resize", schedule);
+  view.addEventListener("resize", onWindowResize);
   schedule();
 }
 

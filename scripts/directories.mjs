@@ -2,7 +2,7 @@ import {decorateCompendiumIcons, decorateDocumentIcons, decorateFolderIcons, dec
 import {AdvancedSidebar} from "./sidebar.mjs";
 import {createNavigationToggle, selectNavigationToken} from "./actor-navigation.mjs";
 import {installDirectoryDropIndicators} from "./directory-drop-indicators.mjs";
-import {createButton, createIcon, isManagedSidebarTab, localize, reportError, setButtonTooltip, syncDisclosure,
+import {createButton, createIcon, isManagedSidebarTab, localize, reportError, setButtonTooltip, syncDisclosure, syncSortButton,
   sidebarDocuments} from "./helper.mjs";
 
 Hooks.on("renderCompendiumDirectory", (app, element) => {
@@ -54,7 +54,8 @@ function enablePlaceableTokenNavigation(app, element) {
   if (navigationPlaceableTabs.has(element)) return;
   navigationPlaceableTabs.add(element);
   element.addEventListener("click", event => {
-    if (event.shiftKey || event.target.closest("button")) return;
+    if (event.shiftKey || event.target.closest(
+      "button, a, input, select, textarea, [role='button'], .advanced-interface-card-actions")) return;
     const row = event.target.closest(".placeable-entry.token[data-entry-id]");
     if (!row || !element.contains(row)) return;
     const token = app._getPlaceableFromElement(row);
@@ -319,10 +320,7 @@ function decorateFolderSorting(app, element) {
       if (create) create.before(button);
       else header.append(button);
     }
-    const alphabetical = folder.sorting === "a";
-    button.classList.toggle("fa-arrow-down-a-z", alphabetical);
-    button.classList.toggle("fa-arrow-down-short-wide", !alphabetical);
-    setButtonTooltip(button, game.i18n.localize(alphabetical ? "SIDEBAR.SortModeAlpha" : "SIDEBAR.SortModeManual"));
+    syncSortButton(button, folder.sorting === "a");
     button.disabled = !folder.canUserModify(game.user, "update");
   }
 }

@@ -128,9 +128,16 @@ export function registerCards() {
   Hooks.on("getUserContextOptions", (_app, options) => {
     const userForRow = row => game.users.get(row.dataset.userId);
     options.push({
-      name: "ADVANCED_INTERFACE.PlayingCards.PlayerHand", icon: '<i class="fa-solid fa-cards"></i>',
-      condition: row => game.user.isGM || userForRow(row)?.isSelf,
-      callback: row => choosePlayerHand(userForRow(row)).catch(report)
+      label: "ADVANCED_INTERFACE.PlayingCards.PlayerHand", icon: "fa-solid fa-cards",
+      visible: row => {
+        const user = userForRow(row);
+        return !!user && (game.user.isGM || user.isSelf);
+      },
+      onClick: (_event, row) => {
+        const user = userForRow(row);
+        if (!user) return report(new Error("The selected user no longer exists."));
+        return choosePlayerHand(user).catch(report);
+      }
     });
   });
   for (const event of ["renderPlayers", "updateUser", "createCard", "deleteCard", "updateCard", "updateCards", "deleteCards"]) {

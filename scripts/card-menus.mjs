@@ -1,5 +1,5 @@
 import {decorateIconButtons} from "./interface-components.mjs";
-import {getContrastForeground, isManagedSidebarTab, localize, setButtonTooltip} from "./helper.mjs";
+import {getCardHeaderMenuButton, getContrastForeground, isManagedSidebarTab, localize, setButtonTooltip} from "./helper.mjs";
 
 // Sidebar cards get an Options button; their context menu opens as inline actions in the card's top row.
 const CARD_MENU_ROOTS = "#sidebar, .sidebar-tab, .placeable-tab, #players, .advanced-interface-player-window, .chat-popout";
@@ -32,12 +32,34 @@ function removeDuplicateCardActions(items, card) {
   });
 }
 
+function measureCard(row) {
+  const rect = row.getBoundingClientRect();
+  const style = row.ownerDocument.defaultView.getComputedStyle(row);
+  const value = name => parseFloat(style.getPropertyValue(name));
+  const left = value("border-left-width");
+  const right = value("border-right-width");
+  const top = value("border-top-width");
+  const bottom = value("border-bottom-width");
+  const contentBox = style.boxSizing !== "border-box";
+  const width = value("width") + (contentBox ? left + right + value("padding-left") + value("padding-right") : 0);
+  const height = value("height") + (contentBox ? top + bottom + value("padding-top") + value("padding-bottom") : 0);
+  return {rect, left, right, top, bottom, height, scaleX: rect.width / width || 1, scaleY: rect.height / height || 1};
+}
+
+function positionCardActions(row, button, menu) {
+  const {rect, left, scaleX} = measureCard(row);
+  const buttonRect = button?.getBoundingClientRect();
+  const start = buttonRect ? (buttonRect.right - rect.left) / scaleX - left : 32;
+  menu.style.setProperty("--advanced-interface-card-actions-start", `${start}px`);
+}
+
 // Measure before hiding content so each child does not force another layout.
 function hideCardContent(row, button, menu) {
   // Measure from inside the top border so accent borders (chat cards) don't push the header out of the top row.
-  const top = row.getBoundingClientRect().top + row.clientTop;
+  const {rect: rowRect, top: borderTop, scaleY: scale} = measureCard(row);
+  const top = rowRect.top + borderTop * scale;
   const doc = row.ownerDocument;
-  const bottom = menu ? menu.getBoundingClientRect().bottom - top : 33;
+  const bottom = menu ? (menu.getBoundingClientRect().bottom - top) / scale : 33;
   if (menu && bottom <= 33) return;
   const hidden = [];
   const text = [];
@@ -48,8 +70,8 @@ function hideCardContent(row, button, menu) {
       const range = doc.createRange();
       range.selectNodeContents(node);
       const rect = range.getBoundingClientRect();
-      if (menu ? rect.top - top >= bottom - 1 || rect.bottom - top <= 33
-        : !rect.width || rect.top - top >= 31) continue;
+      if (menu ? (rect.top - top) / scale >= bottom - 1 || (rect.bottom - top) / scale <= 33
+        : !rect.width || (rect.top - top) / scale >= 31) continue;
       text.push(node);
     }
     for (const child of parent.children) {
@@ -63,8 +85,9 @@ function hideCardContent(row, button, menu) {
         if (child.childElementCount || child.textContent.trim()) visit(child);
         continue;
       }
-      if (menu ? rect.top - top >= bottom - 1 || rect.bottom - top <= 33 : rect.top - top >= 31) continue;
-      if ((rect.bottom - top <= bottom + (menu ? 1 : 0) || (menu && !child.childElementCount))
+      if (menu ? (rect.top - top) / scale >= bottom - 1 || (rect.bottom - top) / scale <= 33
+        : (rect.top - top) / scale >= 31) continue;
+      if (((rect.bottom - top) / scale <= bottom + (menu ? 1 : 0) || (menu && !child.childElementCount))
         && !child.contains(button) && !child.contains(menu) && !child.querySelector(CARD_TOP_ROW_KEEP)) hidden.push(child);
       else visit(child);
     }
@@ -80,21 +103,17 @@ function hideCardContent(row, button, menu) {
 }
 
 // Grow the card when its actions wrap past its height, so every row of actions stays visible.
-function fitCardActions(row, menu, availableWidth) {
-  if (menu.querySelectorAll(".context-item").length * 32 <= availableWidth) {
-    row.style.setProperty("--advanced-interface-card-header-height", "32px");
-    return false;
-  }
-  const needed = Math.ceil(menu.getBoundingClientRect().bottom - row.getBoundingClientRect().top - row.clientTop);
-  row.style.setProperty("--advanced-interface-card-header-height", `${Math.max(32, needed)}px`);
-  // A single row of actions never grows the card, even when a border leaves slightly less than 32px inside.
-  if (menu.getBoundingClientRect().height <= 33) return false;
-  // Standard 32px action rows fit the card's outer height; do not add its borders again.
-  if (needed <= row.offsetHeight) return true;
-  const height = `${needed + row.offsetHeight - row.clientHeight}px`;
+function fitCardActions(row, menu) {
+  const {rect: rowRect, top, bottom, height: rowHeight, scaleY: scale} = measureCard(row);
+  const menuRect = menu.getBoundingClientRect();
+  const multipleRows = menuRect.height / scale > 33;
+  const needed = Math.ceil((menuRect.bottom - rowRect.top) / scale - top);
+  row.style.setProperty("--advanced-interface-card-header-height", `${multipleRows ? Math.max(32, needed) : 32}px`);
+  if (needed <= rowHeight - top - bottom) return multipleRows;
+  const height = `${needed + top + bottom}px`;
   // Thumbnails and backgrounds keep their height and fade out at the bottom instead of stretching.
   const media = [...row.querySelectorAll(CARD_TOP_ROW_KEEP)].filter(el => !menu.contains(el))
-    .map(el => [el, el.getBoundingClientRect().height, getComputedStyle(el).maskImage]);
+    .map(el => [el, el.getBoundingClientRect().height / scale, getComputedStyle(el).maskImage]);
   row.dataset.advancedInterfaceActionsHeight = "true";
   for (const prop of ["height", "min-height", "max-height"]) row.style.setProperty(prop, height, "important");
   const fade = "linear-gradient(to bottom, #000 calc(100% - 16px), transparent)";
@@ -106,7 +125,7 @@ function fitCardActions(row, menu, availableWidth) {
     el.style.setProperty("mask-image", mask && mask !== "none" ? `${mask}, ${fade}` : fade, "important");
     el.style.setProperty("mask-composite", "intersect", "important");
   }
-  return true;
+  return multipleRows;
 }
 
 function revealCardTopRow(row) {
@@ -207,7 +226,7 @@ export function registerCardMenus() {
     #rowMenu = false;
     #target;
     #row;
-    #actionsWidth;
+    #resizeObserver;
     constructor(container, selector, items, options = {}) {
       const root = container instanceof HTMLElement ? container : container[0];
       const panel = root.closest(".sidebar-tab");
@@ -256,6 +275,13 @@ export function registerCardMenus() {
         decorateIconButtons(added);
       };
       refresh(root.querySelectorAll(selector));
+      root.addEventListener("contextmenu", event => {
+        const button = getCardHeaderMenuButton(event);
+        if (!button || !root.contains(button) || !button.parentElement.matches(selector)) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        button.click();
+      }, {capture: true});
       const observer = new MutationObserver(records => {
         const cards = new Set();
         for (const record of records) {
@@ -280,18 +306,13 @@ export function registerCardMenus() {
       if (!this.#cards) return super._setPosition(menu, target, options);
       const row = this.#row;
       const button = this.#rowMenu ? target : target.querySelector(":scope > .advanced-interface-card-menu-button");
-      const buttonRect = button?.getBoundingClientRect();
-      const rowRect = row.getBoundingClientRect();
-      const scale = row.offsetWidth ? rowRect.width / row.offsetWidth : 1;
-      const start = buttonRect ? Math.round((buttonRect.right - rowRect.left) / scale) : 32;
-      this.#actionsWidth = row.clientWidth - start + row.clientLeft;
       hideCardContent(row, button);
       row.classList.add("advanced-interface-card-menu-open");
       menu.classList.add("advanced-interface-card-actions");
       menu.removeAttribute("popover");
-      menu.style.setProperty("--advanced-interface-card-actions-start", `${start}px`);
       // Inline actions need no native dropdown measurement or up/down placement.
       row.append(menu);
+      positionCardActions(row, button, menu);
       target.classList.add("context");
     }
     async render(target, options = {}) {
@@ -325,11 +346,29 @@ export function registerCardMenus() {
         });
       }
       decorateIconButtons(menu);
-      if (fitCardActions(row, menu, this.#actionsWidth)) hideCardContent(row, button, menu);
+      if (fitCardActions(row, menu)) hideCardContent(row, button, menu);
+      let width = row.getBoundingClientRect().width;
+      this.#resizeObserver?.disconnect();
+      this.#resizeObserver = new row.ownerDocument.defaultView.ResizeObserver(() => {
+        if (!row.isConnected || !menu.isConnected) {
+          this.#resizeObserver?.disconnect();
+          return;
+        }
+        const nextWidth = row.getBoundingClientRect().width;
+        if (!nextWidth || nextWidth === width) return;
+        width = nextWidth;
+        revealCardTopRow(row);
+        positionCardActions(row, button, menu);
+        hideCardContent(row, button);
+        if (fitCardActions(row, menu)) hideCardContent(row, button, menu);
+      });
+      this.#resizeObserver.observe(row);
       menu.animate([{opacity: 0}, {opacity: 1}], {duration: 150});
     }
     async close(options = {}) {
       if (this.#cards) {
+        this.#resizeObserver?.disconnect();
+        this.#resizeObserver = undefined;
         const row = this.#row ?? this.#target;
         row?.classList.remove("advanced-interface-card-menu-open");
         revealCardTopRow(row);

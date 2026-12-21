@@ -1,11 +1,14 @@
 import {MODULE_ID, cloneWithButtonActions, createButton, createIcon, hasRelevantChanges, reportError, setButtonTooltip,
-  setVisibilityIcon, localize, sidebarDocuments, syncDisclosure} from "./helper.mjs";
+  setVisibilityIcon, localize, sidebarDocuments, syncDisclosure, syncSortButton, getPanelSetting, setPanelSettings,
+  listSortState, sortManualList, mergeManualOrder} from "./helper.mjs";
+import {clearIndicator, showLine} from "./directory-drop-indicators.mjs";
 
 const FLAG_KEY = "tokenNavigation";
 const navigationEnabled = token => token.getFlag(MODULE_ID, FLAG_KEY) === true;
 const navigationExpanded = {actors: true, items: true};
 const pendingDirectories = new WeakMap();
 let navigationSelection = 0;
+let navigationSaving = false;
 const navigationApps = tab => tab === "items" ? [ui.items, ui.items?.popout] : [ui.actors, ui.actors?.popout];
 const allNavigationApps = () => [...navigationApps("actors"), ...navigationApps("items")];
 // Object tokens are backed by items, so they belong to the Items panel.
@@ -16,6 +19,34 @@ function navigationTokens(tab) {
     navigationEnabled(token) && (token.visible || token.object?.visible) && token.actor
     && isItemToken(token) === (tab === "items")
     && token.actor.testUserPermission(game.user, CONST.DOCUMENT_OWNERSHIP_LEVELS.LIMITED));
+}
+
+function navigationSortState(sceneId, tab, orders = getPanelSetting("navigationOrder", {})) {
+  return listSortState(orders[sceneId]?.[tab]);
+}
+
+function sortedNavigationTokens(app, state) {
+  const tokens = navigationTokens(app.tabName);
+  if (state.mode === "a") return tokens.sort((a, b) => app.collection.constructor._sortAlphabetical(a, b));
+  return sortManualList(tokens, state.ids, token => token.id);
+}
+
+async function updateNavigationOrder(tab, sceneId, update) {
+  if (navigationSaving || canvas.scene?.id !== sceneId) return;
+  navigationSaving = true;
+  try {
+    const orders = getPanelSetting("navigationOrder", {});
+    const scene = orders[sceneId] ??= {};
+    const state = navigationSortState(sceneId, tab, orders);
+    update(state);
+    scene[tab] = state;
+    await setPanelSettings({navigationOrder: orders});
+  } finally {
+    navigationSaving = false;
+    for (const app of navigationApps(tab)) {
+      if (app?.rendered) onRenderNavigationDirectory(app, app.element);
+    }
+  }
 }
 
 export function refreshActorNavigationVisibility() {
@@ -189,6 +220,8 @@ function createTokenVisibilityToggle(doc, token) {
 function createNavigationGroup(app, directory, element) {
   const doc = element.ownerDocument;
   const tab = app.tabName;
+  const sceneId = canvas.scene?.id;
+  const sortState = navigationSortState(sceneId, tab);
   const group = doc.createElement("section");
   group.className = "advanced-interface-actor-navigation";
 
@@ -206,6 +239,20 @@ function createNavigationGroup(app, directory, element) {
   shutter.className = "ui-control icon fa-solid fa-chevron-up advanced-interface-player-shutter advanced-interface-actor-navigation-shutter";
   setButtonTooltip(shutter, label.textContent);
   shutter.setAttribute("aria-controls", list.id);
+  const sort = doc.createElement("button");
+  sort.type = "button";
+  sort.className = "ui-control inline-control toggle-sort icon fa-solid advanced-interface-actor-navigation-sort";
+  syncSortButton(sort, sortState.mode === "a");
+  sort.disabled = !sceneId;
+  sort.addEventListener("click", event => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (navigationSaving) return;
+    sort.disabled = true;
+    updateNavigationOrder(tab, sceneId, state => { state.mode = state.mode === "a" ? "m" : "a"; })
+      .catch(reportError("Saving Quick Navigation sorting"))
+      .finally(() => { sort.disabled = !sceneId; });
+  });
   header.addEventListener("click", event => {
     event.preventDefault();
     event.stopPropagation();
@@ -219,12 +266,59 @@ function createNavigationGroup(app, directory, element) {
       }
     }
   });
-  header.append(label, shutter);
+  header.append(label, sort, shutter);
 
-  for ( const token of navigationTokens(tab) ) {
+  for ( const token of sortedNavigationTokens(app, sortState) ) {
     const card = directory.querySelector(`.directory-item.entry[data-entry-id="${token.actor.id}"]`);
-    list.append(createNavigationEntry(card, token, doc, tab));
+    const entry = createNavigationEntry(card, token, doc, tab);
+    if (sortState.mode === "m") {
+      entry.draggable = true;
+      entry.classList.add("advanced-interface-actor-navigation-sortable");
+    }
+    list.append(entry);
   }
+
+  let dragged;
+  list.addEventListener("dragstart", event => {
+    const entry = event.target.closest(".advanced-interface-actor-navigation-entry");
+    if (sortState.mode !== "m" || navigationSaving || !entry || entry.parentElement !== list
+      || event.target.closest("button, .advanced-interface-card-actions")) return event.preventDefault();
+    dragged = entry;
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", JSON.stringify({type: "AdvancedInterfaceNavigation"}));
+    event.stopPropagation();
+  });
+  list.addEventListener("dragover", event => {
+    if (!dragged) return;
+    const target = event.target.closest(".advanced-interface-actor-navigation-entry");
+    if (!target || target.parentElement !== list || target === dragged) return clearIndicator();
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = "move";
+    const bounds = target.getBoundingClientRect();
+    showLine(target, event.clientY < bounds.top + bounds.height / 2, list);
+  });
+  list.addEventListener("drop", event => {
+    if (!dragged) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const target = event.target.closest(".advanced-interface-actor-navigation-entry");
+    if (target && target.parentElement === list && target !== dragged) {
+      const bounds = target.getBoundingClientRect();
+      target.parentElement.insertBefore(dragged, event.clientY < bounds.top + bounds.height / 2 ? target : target.nextSibling);
+      const ids = [...list.children].map(entry => entry.dataset.tokenId);
+      updateNavigationOrder(tab, sceneId, state => {
+        state.ids = mergeManualOrder(state.ids, ids);
+      })
+        .catch(reportError("Saving Quick Navigation order"));
+    }
+    dragged = undefined;
+    clearIndicator();
+  });
+  list.addEventListener("dragend", () => {
+    dragged = undefined;
+    clearIndicator();
+  });
 
   group.append(header, list);
   const container = directory.parentElement;

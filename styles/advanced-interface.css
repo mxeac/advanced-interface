@@ -1536,11 +1536,6 @@ body > .advanced-interface-directory-drop-line > svg {
 
 body > .advanced-interface-directory-drop-line > svg > path {
   fill: var(--advanced-interface-drop-color, #4f4fff);
-  stroke: var(--advanced-interface-drop-outline-color, var(--advanced-interface-tab-color));
-  stroke-opacity: 0.35;
-  stroke-width: 2px;
-  stroke-linejoin: round;
-  paint-order: fill stroke;
 }
 
 .advanced-interface-chat-style .directory-item.entry,
@@ -1919,20 +1914,23 @@ body > .advanced-interface-directory-drop-line > svg > path {
   inset: 0;
   z-index: 3;
   border-radius: inherit;
+  border: 0;
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--advanced-interface-card-border);
   pointer-events: none;
   transition: none;
 }
 
-.advanced-interface-chat-style :is(.directory-item.entry, .sound, .playlist, .combatant, .placeable-entry, .advanced-interface-scene-levels > ul > li):is(:hover, :focus-within):not(:has(.advanced-interface-card:is(:hover, :focus-within)))::after,
 .advanced-interface-chat-style.settings-sidebar :is(section.info, section.advanced-interface-settings-section):is(:hover, :focus-within):not(:has(.advanced-interface-card:is(:hover, :focus-within)))::after {
   box-shadow: inset 0 0 0 1px var(--advanced-interface-hover-color);
 }
 
-.advanced-interface-chat-style :is(.directory-item.entry, .sound, .playlist, .combatant, .placeable-entry, .advanced-interface-scene-levels > ul > li):is(.context, .active, .advanced-interface-card-menu-open, :active):not(:hover, :focus-within):not(:has(.advanced-interface-card:active))::after,
 .advanced-interface-chat-style.settings-sidebar :is(section.info, section.advanced-interface-settings-section):is(.context, .active, .advanced-interface-card-menu-open, :active):not(:hover, :focus-within):not(:has(.advanced-interface-card:active))::after {
   box-shadow: inset 0 0 0 1px var(--advanced-interface-selected-color);
+}
+
+.advanced-interface-chat-style :is(.directory-item.entry, .sound, .playlist, .combatant, .placeable-entry, .advanced-interface-scene-levels > ul > li):is(:hover, :focus-within, .context, .active, .advanced-interface-card-menu-open, :active)::after {
+  box-shadow: none;
 }
 
 /* Keep slices aligned with the 68px card pitch while filling each card's width. */
@@ -2366,9 +2364,9 @@ body > .advanced-interface-directory-drop-line > svg > path {
   min-width: 32px;
   height: 32px;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: center;
   margin-inline-start: auto;
-  padding-inline-end: 8px;
+  padding-inline-end: 0;
   box-sizing: border-box;
   font-size: var(--font-size-16);
   color: var(--advanced-interface-placeable-color, var(--color-text-primary));
@@ -3738,10 +3736,12 @@ body:has(#prosemirror-dropdown) #chat-message .editor-menu button.format:focus:n
 }
 
 :is(.advanced-interface-utility-content #players, .advanced-interface-player-window) .player:is(:hover, :focus-within)::after {
+  border-width: 2px;
   border-color: var(--advanced-interface-hover-color);
 }
 
 :is(.advanced-interface-utility-content #players, .advanced-interface-player-window) .player:is(.context, .advanced-interface-card-menu-open, :active):not(:hover, :focus-within)::after {
+  border-width: 2px;
   border-color: var(--advanced-interface-selected-color);
 }
 
@@ -4122,12 +4122,12 @@ body #sidebar.advanced-interface > #sidebar-tabs [data-tab]::before {
   position: relative;
 }
 
-.advanced-interface-chat-style :is(.advanced-interface-card, .directory-item.entry, .combatant, .placeable-entry, .global-control, .advanced-interface-scene-levels > ul > li):is(:hover, :focus-within):not(:has(.advanced-interface-card:is(:hover, :focus-within))),
+.advanced-interface-chat-style :is(.advanced-interface-card:not(.player), .directory-item.entry, .sound, .playlist, .combatant, .placeable-entry, .global-control, .advanced-interface-scene-levels > ul > li):is(:hover, :focus-within):not(:has(.advanced-interface-card:is(:hover, :focus-within))),
 :is(.chat-sidebar .chat-log, .chat-popout > .window-content) > .chat-message.advanced-interface-card:is(:hover, :focus-within),
 .advanced-interface-chat-style .directory-item.folder > .folder-header:is(:hover, :focus-within),
 .advanced-interface-calendar:hover,
 .advanced-interface-directory-drop-inside,
-.advanced-interface-chat-style :is(.advanced-interface-card, .directory-item.entry, .combatant, .placeable-entry, .global-control, .advanced-interface-scene-levels > ul > li):is(.context, .active, .advanced-interface-card-menu-open, :active):not(:hover, :focus-within):not(:has(.advanced-interface-card:active)),
+.advanced-interface-chat-style :is(.advanced-interface-card:not(.player), .directory-item.entry, .sound, .playlist, .combatant, .placeable-entry, .global-control, .advanced-interface-scene-levels > ul > li):is(.context, .active, .advanced-interface-card-menu-open, :active):not(:hover, :focus-within):not(:has(.advanced-interface-card:active)),
 .advanced-interface-chat-style .directory-item.folder:is(.context, .active) > .folder-header:not(:hover, :focus-within),
 .advanced-interface-chat-style .directory-item.folder > .folder-header:is(.context, .active, .advanced-interface-card-menu-open, :active):not(:hover, :focus-within),
 :is(.chat-sidebar .chat-log, .chat-popout > .window-content) > .chat-message.advanced-interface-card:is(.context, .advanced-interface-card-menu-open, :active):not(:hover, :focus-within) {
@@ -4257,9 +4257,9 @@ body :is(#sidebar.advanced-interface, .advanced-interface-matched-popout) .comba
 body :is(#sidebar.advanced-interface, .advanced-interface-matched-popout) .combatant.advanced-interface-card .combatant-control.inline-control::after,
 body :is(#sidebar.advanced-interface, .advanced-interface-matched-popout) .combatant.advanced-interface-card .token-initiative > .combatant-control,
 body :is(#sidebar.advanced-interface, .advanced-interface-matched-popout) .combatant.advanced-interface-card .token-initiative > .combatant-control::before,
-body :is(#sidebar.advanced-interface, .advanced-interface-matched-popout) .placeable-entry.advanced-interface-card .advanced-interface-placeable-toggle,
-body :is(#sidebar.advanced-interface, .advanced-interface-matched-popout) .placeable-entry.advanced-interface-card .advanced-interface-placeable-toggle::before,
-body :is(#sidebar.advanced-interface, .advanced-interface-matched-popout) .placeable-entry.advanced-interface-card .advanced-interface-placeable-toggle::after {
+body :is(#sidebar.advanced-interface, .advanced-interface-matched-popout) .placeable-entry.advanced-interface-card button,
+body :is(#sidebar.advanced-interface, .advanced-interface-matched-popout) .placeable-entry.advanced-interface-card button::before,
+body :is(#sidebar.advanced-interface, .advanced-interface-matched-popout) .placeable-entry.advanced-interface-card button::after {
   color: var(--advanced-interface-card-header-color, inherit) !important;
 }
 
@@ -4477,9 +4477,8 @@ body #context-menu.advanced-interface-card-actions {
 }
 
 body #context-menu.advanced-interface-card-actions :is(menu, ol) {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-start;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 32px);
   gap: 0;
   min-width: 0;
   padding: 0;
@@ -4494,14 +4493,18 @@ body #context-menu.advanced-interface-card-actions .context-item {
   display: grid;
   place-items: center;
   box-sizing: border-box;
-  flex: 0 0 32px;
-  width: 32px;
+  width: auto;
+  min-width: 0;
   height: 32px;
   min-height: 32px;
   padding: 0;
   border: none;
   background: transparent;
   color: var(--control-icon-color, var(--advanced-interface-text-color)) !important;
+}
+
+body #context-menu.advanced-interface-card-actions .context-item > .advanced-interface-icon-disc {
+  left: calc((100% - 24px) / 2);
 }
 
 body #context-menu.advanced-interface-card-actions .context-item > span:not(.advanced-interface-icon-disc) {
@@ -5771,6 +5774,20 @@ body :is(#sidebar.advanced-interface, .advanced-interface-matched-popout) .comba
   flex: 1;
 }
 
+:is(.advanced-interface-actor-navigation-sort, .advanced-interface-player-sort) {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+}
+
+.advanced-interface-actor-navigation-sortable {
+  cursor: grab !important;
+}
+
+.advanced-interface-actor-navigation-sortable:active {
+  cursor: grabbing !important;
+}
+
 .advanced-interface-actor-navigation-list {
   display: flex;
   flex-direction: column;
@@ -5856,7 +5873,6 @@ body :is(#sidebar.advanced-interface, .advanced-interface-matched-popout) .comba
 
 .advanced-interface-chat-style:is(.actors-sidebar, .items-sidebar) .advanced-interface-actor-navigation-entry {
   background: var(--advanced-interface-card-background);
-  border: 1px solid var(--advanced-interface-card-border);
   color: var(--color-text-primary);
   cursor: pointer;
 }

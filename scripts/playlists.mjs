@@ -262,9 +262,22 @@ export function watchVolumeIcons(element) {
   }
 }
 
-// Playlist skip controls read Previous Sound / Next Sound with step glyphs, Sequential Playback uses a 1-9 sort glyph,
-// and an active Loop Sound shows as pressed.
-function relabelPlaylistSkipControls(element) {
+function syncPlaylistControls(element) {
+  for (const controls of element.querySelectorAll(".playlist-header > .playlist-controls")) {
+    const mode = controls.querySelector('[data-action="playlistMode"]');
+    const play = controls.querySelector('[data-action="playlistPlay"]');
+    const stop = controls.querySelector('[data-action="playlistStop"]');
+    const playback = play ?? stop;
+    if (mode && playback && !(mode.compareDocumentPosition(playback) & Node.DOCUMENT_POSITION_PRECEDING)) {
+      const next = playback.nextSibling;
+      mode.before(playback);
+      controls.insertBefore(mode, next);
+    }
+    const add = controls.querySelector('[data-action="soundCreate"]');
+    if (play && add && play.nextElementSibling !== add) add.before(play);
+    const previous = controls.querySelector('[data-action="playlistBackward"]');
+    if (stop && previous && previous.nextElementSibling !== stop) previous.after(stop);
+  }
   for (const button of element.querySelectorAll('[data-action="playlistMode"].fa-circle-right')) {
     button.classList.replace("fa-circle-right", "fa-arrow-down-1-9");
     button.classList.replace("fa-regular", "fa-solid");
@@ -287,7 +300,7 @@ function relabelPlaylistSkipControls(element) {
 
 Hooks.on("renderPlaylistDirectory", (app, element) => {
   decoratePlaylistSoundIcons(element);
-  relabelPlaylistSkipControls(element);
+  syncPlaylistControls(element);
   syncPlaylistDisclosureTooltips(element);
   watchVolumeIcons(element);
   addPlaybackToPlaylistSounds(app, element).catch(reportError("Playlist playback controls"));

@@ -107,7 +107,7 @@ function directoryAutoScroll(doc) {
   return activate;
 }
 
-function clearIndicator() {
+export function clearIndicator() {
   line?.remove();
   line = null;
   highlightedFolder?.classList.remove("advanced-interface-directory-drop-inside");
@@ -122,7 +122,7 @@ function showFolder(folder) {
   header?.classList.add("advanced-interface-directory-drop-inside");
 }
 
-function showLine(row, before, list) {
+export function showLine(row, before, list) {
   const rect = row.getBoundingClientRect();
   const bounds = list.getBoundingClientRect();
   let top = before ? rect.top : rect.bottom;
@@ -137,26 +137,18 @@ function showLine(row, before, list) {
     line.className = "advanced-interface-directory-drop-line";
     line.setAttribute("aria-hidden", "true");
     const svg = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
-    const defs = doc.createElementNS("http://www.w3.org/2000/svg", "defs");
-    const clip = doc.createElementNS("http://www.w3.org/2000/svg", "clipPath");
-    clip.id = "advanced-interface-directory-drop-clip";
-    clip.append(doc.createElementNS("http://www.w3.org/2000/svg", "path"));
-    defs.append(clip);
     const path = doc.createElementNS("http://www.w3.org/2000/svg", "path");
-    path.setAttribute("clip-path", "url(#advanced-interface-directory-drop-clip)");
-    svg.append(defs, path);
+    svg.append(path);
     line.append(svg);
     doc.body.append(line);
   }
   const style = doc.defaultView.getComputedStyle(row);
   line.style.setProperty("--advanced-interface-drop-color",
     style.getPropertyValue("--advanced-interface-hover-color").trim());
-  line.style.setProperty("--advanced-interface-drop-outline-color",
-    style.getPropertyValue("--advanced-interface-tab-color").trim());
   const width = bounds.width;
   const shape = `M -4 1 L 6.3923 7 H ${width - 6.3923} L ${width + 4} 1 V 17 `
     + `L ${width - 6.3923} 11 H 6.3923 L -4 17 Z`;
-  for (const path of line.querySelectorAll("path")) path.setAttribute("d", shape);
+  line.querySelector("path").setAttribute("d", shape);
   line.style.left = `${bounds.left}px`;
   line.style.top = `${top}px`;
   line.style.width = `${bounds.width}px`;
