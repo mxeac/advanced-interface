@@ -209,11 +209,15 @@ function alphabeticalRootPosition(app, list, source, collection) {
   return alphabeticalInsertion(entries, source, collection);
 }
 
-function manualEntryPosition(app, collection, source, target, folderId) {
-  const siblings = collection.filter(entry => {
+function directorySiblings(app, collection, source, folderId) {
+  return collection.filter(entry => {
     const same = app.tabName === "compendium" ? entry.collection === source.collection : entry._id === source.id;
     return !same && app._entryBelongsToFolder(entry, folderId);
   });
+}
+
+function manualEntryPosition(app, collection, source, target, folderId) {
+  const siblings = directorySiblings(app, collection, source, folderId);
   const updates = foundry.utils.performIntegerSort(source, {target, siblings, sortKey: "sort"});
   const sourceSort = updates.find(update => update.target === source)?.update.sort;
   const targetSort = updates.find(update => update.target === target)?.update.sort ?? target.sort;
@@ -223,10 +227,7 @@ function manualEntryPosition(app, collection, source, target, folderId) {
 
 function rootEntryPosition(app, list, source, collection) {
   const entries = collection.index ?? collection;
-  const siblings = entries.filter(entry => {
-    const same = app.tabName === "compendium" ? entry.collection === source.collection : entry._id === source.id;
-    return !same && app._entryBelongsToFolder(entry, undefined);
-  });
+  const siblings = directorySiblings(app, entries, source, undefined);
   if (!siblings.length) {
     const row = [...list.children].filter(child => child.matches(".directory-item.folder[data-folder-id]")
       && child.getClientRects().length).at(-1);

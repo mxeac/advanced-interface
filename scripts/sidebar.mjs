@@ -1168,6 +1168,7 @@ export class AdvancedSidebar extends CONFIG.ui.sidebar {
         party.disabled = !game.actors.party?.testUserPermission(game.user, CONST.DOCUMENT_OWNERSHIP_LEVELS.LIMITED);
       }
       controls.hidden = !active;
+      if (!active && controls.contains(game.tooltip.element)) game.tooltip.deactivate();
       entry.style.setProperty("--advanced-interface-tab-actions-width", `${controls.children.length * 32}px`);
       for (const control of controls.querySelectorAll("[data-tab-control]")) {
         const pin = control.dataset.tabControl === "Pin";
