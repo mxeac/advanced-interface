@@ -19,9 +19,9 @@ function markNotificationsViewed() {
   syncNotificationPip();
 }
 
-function notifyNotificationPanelListeners() {
-  syncNotificationPip();
-  for (const listener of notificationPanelListeners.values()) listener();
+function notifyNotificationPanelListeners(record) {
+  if (!record) syncNotificationPip();
+  for (const listener of notificationPanelListeners.values()) listener(record);
 }
 
 export function clearNotifications() {
@@ -40,7 +40,7 @@ function captureNotification(notification) {
   const update = notification.update.bind(notification);
   notification.update = (change = {}) => {
     update(change);
-    if (notificationHistory.includes(record)) notifyNotificationPanelListeners();
+    if (notificationHistory.includes(record)) notifyNotificationPanelListeners(record);
   };
 
   notifyNotificationPanelListeners();
@@ -64,9 +64,21 @@ function registerNotificationCapture() {
     update(notification, change) {
       super.update(notification, change);
       const id = notification?.id ?? notification;
-      if (notificationHistory.some(entry => entry.notification.id === id)) notifyNotificationPanelListeners();
+      const record = notificationHistory.find(entry => entry.notification.id === id);
+      if (record) notifyNotificationPanelListeners(record);
     }
   };
+}
+
+function updateNotificationContent(item, notification) {
+  const content = item.querySelector(".advanced-interface-notification-content");
+  const text = content.querySelector("p");
+  if (text.innerHTML !== notification.message) text.innerHTML = notification.message;
+  if (notification.progress) {
+    const pct = `${Math.round((notification.pct ?? 0) * 100)}%`;
+    item.style.setProperty("--pct", pct);
+    content.querySelector(".pct").textContent = pct;
+  }
 }
 
 function placeNotificationPanel(app = targetApp("advancedNotifications", {includeDetached: true})) {
@@ -81,8 +93,16 @@ function placeNotificationPanel(app = targetApp("advancedNotifications", {includ
     host.replaceChildren(panel);
   }
 
-  const render = () => {
+  const render = updatedRecord => {
     const list = panel.querySelector(".advanced-interface-notifications-list");
+    if (updatedRecord) {
+      const {notification} = updatedRecord;
+      const item = list.querySelector(`:scope > [data-id="${notification.id}"]`);
+      if (item) {
+        updateNotificationContent(item, notification);
+        return;
+      }
+    }
     list.replaceChildren();
     for (const record of notificationHistory) {
       const {notification} = record;
@@ -113,16 +133,14 @@ function placeNotificationPanel(app = targetApp("advancedNotifications", {includ
       content.className = "advanced-interface-notification-content";
       if (notification.progress) {
         item.classList.add("progress");
-        item.style.setProperty("--pct", `${Math.round((notification.pct ?? 0) * 100)}%`);
         const pct = host.ownerDocument.createElement("span");
         pct.className = "pct";
-        pct.textContent = `${Math.round((notification.pct ?? 0) * 100)}%`;
         content.append(pct);
       }
       const text = host.ownerDocument.createElement("p");
-      text.innerHTML = notification.message;
       content.append(text);
       item.append(content);
+      updateNotificationContent(item, notification);
       list.append(item);
     }
     decorateIconButtons(panel);
