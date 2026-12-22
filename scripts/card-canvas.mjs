@@ -370,6 +370,7 @@ export function registerCardCanvas() {
     }
 
     refreshSelection() {
+      if (!this.objects || !canvas.dimensions) return;
       const theme = getInterfaceTheme();
       const radius = 4 * (game.settings.get(MODULE_ID, "fixedHUDSize")
         ? Math.max(canvas.dimensions.uiScale, 1 / canvas.stage.scale.x) : canvas.dimensions.uiScale);
