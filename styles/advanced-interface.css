@@ -125,6 +125,10 @@ body.theme-light:has(canvas#board[style*="display: none"])::before {
   text-align: center;
 }
 
+.advanced-interface-card-sheet.cards-config .sheet-header input.document-name {
+  transition: background-color 250ms ease, color 250ms ease, border-color 250ms ease, box-shadow 250ms ease;
+}
+
 .advanced-interface-card-sheet:is(.card-config, .cards-config) .sheet-header input.document-name:enabled {
   background: var(--dnd5e-background-5);
 }
