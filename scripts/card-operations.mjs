@@ -7,15 +7,36 @@ const INTERNAL_TRANSFER = Symbol("advanced-interface-card-transfer");
 
 export const MAX_LAYOUT_CARDS = 250;
 export const MAX_LAYOUT_DIMENSION = 50;
+export const CARD_DIRECTION_FLAG = "directionSynchronized";
 
 export function placementsFor(scene) {
   return foundry.utils.deepClone(scene?.getFlag(MODULE_ID, "cardPlacements") ?? []);
 }
 
-export function cardDimensions(stack, scene) {
+export function cardPlacementRotation(card, placement) {
+  const rotation = Math.normalizeDegrees(placement.rotation ?? 0);
+  if (card.documentName !== "Card" || ![0, 180].includes(rotation)
+    || !card.getFlag(MODULE_ID, CARD_DIRECTION_FLAG)) return rotation;
+  const direction = Math.normalizeDegrees(card.rotation ?? 0);
+  return [0, 180].includes(direction) ? direction : rotation;
+}
+
+export function cardRotationDelta(from, target) {
+  let delta = ((target - from + 180) % 360 + 360) % 360 - 180;
+  if (delta === -180 && (target === 90 || target === 180)) delta = 180;
+  return delta;
+}
+
+export function getCardDeck(card) {
+  const source = card?.source;
+  return source?.type === "deck" ? source : null;
+}
+
+export function cardDimensions(card, scene) {
+  const stack = card.documentName === "Card" ? getCardDeck(card) ?? card.parent : card;
   return {
-    width: (stack.width || 2) * scene.grid.size,
-    height: (stack.height || 3) * scene.grid.size
+    width: (card.width ?? stack?.width ?? 2) * scene.grid.size,
+    height: (card.height ?? stack?.height ?? 3) * scene.grid.size
   };
 }
 
@@ -192,7 +213,7 @@ export async function executeCardOperation(action, data, user = game.user) {
     return savePlacements(scene, []);
   }
   if (action === "transfer") {
-    if (!Array.isArray(data.ids) || !data.ids.length || data.ids.length > 250
+    if (!Array.isArray(data.ids) || !data.ids.length || data.ids.length > MAX_LAYOUT_CARDS
       || new Set(data.ids).size !== data.ids.length) throw new Error("Invalid canvas card selection.");
     const target = data.targetId && placements.find(entry => entry.id === data.targetId);
     if (data.targetId && (!target || (target.hidden && !user.isGM))) throw new Error("The destination stack is not available on this scene.");
@@ -276,7 +297,18 @@ export async function executeCardOperation(action, data, user = game.user) {
       .sort((first, second) => first.sort - second.sort);
     if (available.length < count) throw new Error("Not enough unplaced cards for this layout.");
     if (count > MAX_LAYOUT_CARDS) throw new Error(`A layout is limited to ${MAX_LAYOUT_CARDS} cards.`);
-    const {width, height} = cardDimensions(from, scene);
+    const cards = available.slice(0, count);
+    const sizes = cards.map(card => {
+      const {width, height} = cardDimensions(card, scene);
+      const angle = (card.rotation ?? 0) * Math.PI / 180;
+      return {
+        width: Math.abs(Math.cos(angle)) * width + Math.abs(Math.sin(angle)) * height,
+        height: Math.abs(Math.sin(angle)) * width + Math.abs(Math.cos(angle)) * height,
+        diameter: Math.hypot(width, height)
+      };
+    });
+    const width = Math.max(...sizes.map(size => size.width));
+    const height = Math.max(...sizes.map(size => size.height));
     const bounds = scene.getDimensions().sceneRect;
     const spacing = data.spacing === undefined ? 10 : finite(data.spacing, "spacing");
     if (spacing < 0) throw new Error("Card spacing cannot be negative.");
@@ -284,7 +316,8 @@ export async function executeCardOperation(action, data, user = game.user) {
     if (!["up", "down", "left", "right"].includes(direction)) throw new Error("Unknown triangle direction.");
     const points = [];
     if (circle) {
-      const radius = count === 1 ? 0 : (Math.hypot(width, height) + spacing) / (2 * Math.sin(Math.PI / count));
+      const diameter = Math.max(...sizes.map(size => size.diameter));
+      const radius = count === 1 ? 0 : (diameter + spacing) / (2 * Math.sin(Math.PI / count));
       for (let index = 0; index < count; index++) {
         const angle = 2 * Math.PI * index / count;
         points.push({x: radius * Math.sin(angle), y: -radius * Math.cos(angle)});
@@ -314,11 +347,9 @@ export async function executeCardOperation(action, data, user = game.user) {
     const y = data.offsetY !== undefined ? bounds.y + finite(data.offsetY, "offsetY") + height / 2
       : data.y !== undefined ? finite(data.y, "y") : (bounds.y + bounds.bottom - (circle ? 0 : minY + maxY)) / 2;
     for (const point of points) { point.x += x; point.y += y; }
-    const cards = available.slice(0, count);
     if (points.some((point, index) => {
-      const angle = circle ? (cards[index].rotation ?? 0) * Math.PI / 180 : 0;
-      const halfWidth = (Math.abs(Math.cos(angle)) * width + Math.abs(Math.sin(angle)) * height) / 2;
-      const halfHeight = (Math.abs(Math.sin(angle)) * width + Math.abs(Math.cos(angle)) * height) / 2;
+      const halfWidth = sizes[index].width / 2;
+      const halfHeight = sizes[index].height / 2;
       return point.x - halfWidth < bounds.x || point.y - halfHeight < bounds.y
         || point.x + halfWidth > bounds.right || point.y + halfHeight > bounds.bottom;
     })) {
@@ -368,6 +399,9 @@ export async function executeCardOperation(action, data, user = game.user) {
   const isStack = card.documentName === "Cards";
   requireOwner(card.parent ?? card, user);
   if (placement.locked && !user.isGM && action !== "unlock" && !(isStack && action === "draw")) throw new Error("This card is locked.");
+  if (["rotate", "rotateLeft", "rotateRight", "reverse"].includes(action)) {
+    placement.rotation = cardPlacementRotation(card, placement);
+  }
   switch (action) {
     case "draw": {
       if (!isStack) throw new Error("Only card stacks can be drawn from.");
@@ -424,6 +458,13 @@ export async function executeCardOperation(action, data, user = game.user) {
     case "back": placement.sort = Math.min(0, ...placements.map(entry => entry.sort)) - 1; break;
     case "remove": placements = placements.filter(entry => entry !== placement); break;
     default: throw new Error("Unknown card operation.");
+  }
+  if (!isStack && ["rotate", "rotateLeft", "rotateRight", "reverse"].includes(action)
+    && [0, 180].includes(placement.rotation)) {
+    await card.update({
+      rotation: placement.rotation,
+      [`flags.${MODULE_ID}.${CARD_DIRECTION_FLAG}`]: true
+    });
   }
   await savePlacements(scene, placements);
 }

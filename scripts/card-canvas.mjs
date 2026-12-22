@@ -1,8 +1,9 @@
 import {MODULE_ID, createButton, getConfiguredColor, getInterfaceTheme, hasRelevantChanges, localize, reportError, setButtonTooltip} from "./helper.mjs";
-import {cardDimensions, cardSortOrder, placementsFor, requestCardOperation, registerCardOperations} from "./card-operations.mjs";
+import {cardDimensions, cardPlacementRotation, cardRotationDelta, cardSortOrder, getCardDeck, placementsFor, requestCardOperation, registerCardOperations} from "./card-operations.mjs";
 import {decorateIconButtons} from "./interface-components.mjs";
 import {snapCanvasPoint} from "./grid-snapping.mjs";
 import {getHighlightWidth} from "./token-effects.mjs";
+import {cardDirectionDescription, enrichCardDescription, hasCardDescription} from "./cards.mjs";
 
 const report = reportError("Card canvas");
 
@@ -119,6 +120,7 @@ export function registerCardCanvas() {
         if (placement.hidden && !game.user.isGM) continue;
         const card = fromUuidSync(placement.uuid);
         if (!card || (card.parent?.type === "deck" && card.drawn)) continue;
+        placement.rotation = cardPlacementRotation(card, placement);
         const stack = card.parent ?? card;
         const available = card.documentName === "Cards" && placement.faceDown
           ? card.availableCards.toSorted((first, second) => first.sort - second.sort) : [];
@@ -151,7 +153,7 @@ export function registerCardCanvas() {
       for (const [index, {placement, card, stack, texture, source}] of entries.entries()) {
         const previous = existing.get(placement.id);
         const faceDown = card.documentName === "Cards" ? !!placement.faceDown : card.face === null;
-        const {width, height} = cardDimensions(stack, scene);
+        const {width, height} = cardDimensions(card, scene);
         const rotationChanged = !!previous && previous.placement.rotation !== placement.rotation;
         const sourceChanged = !!previous && previous.imageSource !== source;
         const sizeChanged = !!previous && (previous.cardWidth !== width || previous.cardHeight !== height);
@@ -274,7 +276,11 @@ export function registerCardCanvas() {
       this.refreshSelection();
       if (this.hud && !ids.has(this.hud.dataset.cardId)) this.closeHUD();
       else if (hudNeedsRefresh) this.openHUD(this.hud.dataset.cardId);
-      else if (this.hud && !this.hudAnimation) this.positionHUD();
+      else if (this.hud) {
+        const selected = this.objects.children.find(object => object.placement.id === this.hud.dataset.cardId);
+        if (selected) this.refreshHUDState(selected);
+        if (!this.hudAnimation) this.positionHUD();
+      }
       this.objects.visible = this.active || !!game.settings.get(MODULE_ID, "layerDisplay").advancedCards;
       for (const {object, from, rotationChanged, flipChanged} of animations) {
         if (rotationChanged) this.animateRotation(object, from.angle, from.hudPosition).catch(report);
@@ -322,8 +328,7 @@ export function registerCardCanvas() {
 
     async animateRotation(object, from, hudPosition) {
       const target = object.placement.rotation;
-      let delta = ((target - from + 180) % 360 + 360) % 360 - 180;
-      if (delta === -180 && (target === 90 || target === 180)) delta = 180;
+      const delta = cardRotationDelta(from, target);
       const animation = foundry.canvas.animation.CanvasAnimation;
       const velocity = object.rotationAnimation ? object.rotationVelocity ?? 0 : 0;
       const previousAnimation = object.rotationAnimation;
@@ -599,6 +604,7 @@ export function registerCardCanvas() {
         ["settings", "fa-gear", "Settings"],
         ...(game.user.isGM ? [["hide", object.placement.hidden ? "fa-eye-slash" : "fa-eye", object.placement.hidden ? "ShowCard" : "HideCard"]] : []),
         ["remove", "fa-trash", "Remove"],
+        ...(!cardStack ? [["info", "fa-circle-info", "ShowDescription"]] : []),
         ["flip", faceDown ? "fa-cards" : "fa-cards-blank", faceDown ? "TurnFaceUp" : "TurnFaceDown"],
         ...(cardStack && object.card.type !== "hand" ? [["shuffle", "fa-shuffle", "CARDS.ACTIONS.Shuffle"]] : []),
         ["rotateLeft", "fa-rotate-left", "RotateLeft"],
@@ -622,6 +628,13 @@ export function registerCardCanvas() {
             }
             if (action === "settings") {
               object.card.sheet.render({force: true}).catch(report);
+              return;
+            }
+            if (action === "info") {
+              const description = cardDirectionDescription(object.card, object.placement);
+              if (!hasCardDescription(description)) return;
+              const content = await enrichCardDescription(object.card, description);
+              await foundry.documents.ChatMessage.implementation.create({content});
               return;
             }
             if (action === "sort") {
@@ -660,7 +673,7 @@ export function registerCardCanvas() {
 
     refreshHUDState(object, placement = object.placement) {
       if (this.hud?.dataset.cardId !== placement.id) return;
-      const rotation = Math.normalizeDegrees(placement.rotation ?? 0);
+      const rotation = cardPlacementRotation(object.card, placement);
       for (const [action, angle, key] of [
         ["rotateLeft", 270, "RotateLeft"], ["rotateRight", 90, "RotateRight"], ["reverse", 180, "Reverse"]
       ]) {
@@ -668,7 +681,7 @@ export function registerCardCanvas() {
         if (!button) continue;
         const active = rotation === angle;
         button.setAttribute("aria-pressed", String(active));
-        setButtonTooltip(button, localize(`PlayingCards.${active ? "ReturnUpright" : key}`));
+        setButtonTooltip(button, localize(`PlayingCards.${active ? action === "reverse" ? "Forward" : "ReturnUpright" : key}`));
       }
       const flip = this.hud.querySelector('[data-card-action="flip"]');
       if (flip) {
@@ -678,6 +691,8 @@ export function registerCardCanvas() {
         flip.setAttribute("aria-pressed", String(faceDown));
         setButtonTooltip(flip, localize(`PlayingCards.${faceDown ? "TurnFaceUp" : "TurnFaceDown"}`));
       }
+      const info = this.hud.querySelector('[data-card-action="info"]');
+      if (info) info.disabled = !hasCardDescription(cardDirectionDescription(object.card, placement));
       decorateIconButtons(this.hud);
     }
 
@@ -773,7 +788,8 @@ export function registerCardCanvas() {
     if (!scene) return;
     const stack = document.parent ?? document;
     if (!placementsFor(scene).some(placement => placement.uuid === document.uuid || placement.uuid === stack.uuid
-      || (document.documentName === "Cards" && placement.uuid.startsWith(`${document.uuid}.Card.`)))) return;
+      || (document.documentName === "Cards" && (placement.uuid.startsWith(`${document.uuid}.Card.`)
+        || getCardDeck(fromUuidSync(placement.uuid)) === document)))) return;
     canvas.advancedCards?.scheduleRefresh();
   };
   Hooks.on("updateScene", refreshForScene);

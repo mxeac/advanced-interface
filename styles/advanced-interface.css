@@ -1,3 +1,16 @@
+body:has(canvas#board[style*="display: none"])::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 42%, #35312f 0%, #242222 68%, #171718 100%);
+}
+
+body.theme-light:has(canvas#board[style*="display: none"])::before {
+  background: radial-gradient(ellipse at 50% 42%, #ded5c5 0%, #c9beab 68%, #b4a893 100%);
+}
+
 .advanced-interface-settings [data-application-part="config"] {
   gap: var(--spacer-16);
   margin-right: 0;
@@ -31,12 +44,459 @@
   overflow-x: auto;
 }
 
+.cards-config.deck .tab[data-tab="details"] {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.cards-config.deck .tab[data-tab="details"] .editor-content {
+  position: static;
+}
+
+.advanced-interface-rich-text-field prose-mirror {
+  width: 100%;
+  min-width: 0;
+}
+
+.advanced-interface-rich-text-field prose-mirror.inactive {
+  min-height: 3rem;
+  max-height: 16rem;
+  padding: 0.5rem;
+  border: 1px solid var(--input-border-color);
+  border-radius: 3px;
+}
+
+.advanced-interface-card-sheet .sheet-header {
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border: var(--dnd5e-border-gold);
+  border-radius: 5px;
+  background: var(--dnd5e-background-card);
+}
+
+.advanced-interface-card-sheet:is(.card-config, .cards-config):not(.minimized) .window-header .window-icon {
+  display: none;
+}
+
+.advanced-interface-card-sheet:is(.card-config, .cards-config):not(.minimized) .window-header .window-title {
+  visibility: hidden;
+}
+
+.advanced-interface-card-sheet.card-config .window-header .state-toggle.active {
+  color: var(--item-state-toggle-active);
+}
+
+.advanced-interface-card-sheet:is(.card-config, .cards-config):not(.minimized) .window-content {
+  margin-top: -6px;
+  padding: 0 12px 8px;
+}
+
+.advanced-interface-card-sheet:is(.card-config, .cards-config) .sheet-header {
+  --dnd5e-document-image-size: 96px;
+  align-items: stretch;
+  gap: 8px;
+  min-height: 104px;
+  margin-top: 8px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.advanced-interface-card-sheet:is(.card-config, .cards-config) .sheet-header::after {
+  content: "";
+  flex: 0 0 var(--dnd5e-document-image-size);
+}
+
+.advanced-interface-card-sheet:is(.card-config, .cards-config) .sheet-header img.document-image {
+  object-fit: contain;
+  cursor: pointer;
+}
+
+.advanced-interface-card-sheet:is(.card-config, .cards-config) .sheet-header input.document-name {
+  align-self: flex-start;
+  flex: 1;
+  min-width: 0;
+  margin-top: 13px;
+  font-family: var(--dnd5e-font-modesto);
+  font-size: var(--font-size-32);
+  font-weight: bold;
+  text-align: center;
+}
+
+.advanced-interface-card-sheet:is(.card-config, .cards-config) .sheet-header input.document-name:enabled {
+  background: var(--dnd5e-background-5);
+}
+
+.advanced-interface-card-sheet:is(.card-config, .cards-config) .sheet-header input.document-name:disabled {
+  background: transparent;
+}
+
+.advanced-interface-card-sheet.card-config .sheet-header .advanced-interface-card-identity {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-evenly;
+  min-width: 0;
+}
+
+.advanced-interface-card-sheet.card-config .sheet-header .advanced-interface-card-identity input.document-name {
+  align-self: stretch;
+  flex: 0 1 auto;
+  width: 100%;
+  margin: 0;
+}
+
+.advanced-interface-card-sheet.card-config .sheet-header .advanced-interface-card-subtitle {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  height: 32px;
+}
+
+.advanced-interface-card-sheet.card-config .sheet-header .advanced-interface-card-subtitle input {
+  width: 100%;
+  height: 20px;
+  font-family: var(--dnd5e-font-roboto-condensed);
+  font-size: var(--font-size-14);
+  text-align: center;
+}
+
+.advanced-interface-card-sheet.card-config .sheet-header .advanced-interface-card-subtitle input:enabled {
+  flex: 0 1 auto;
+  width: min(100%, var(--dnd5e-document-image-size));
+  height: var(--form-field-height, 26px);
+  padding: 1px 4px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: var(--dnd5e-background-5);
+  transition: all 250ms ease;
+}
+
+.advanced-interface-card-sheet.card-config .sheet-header .advanced-interface-card-subtitle input:enabled::placeholder {
+  color: var(--color-text-tertiary);
+}
+
+.advanced-interface-card-sheet.card-config .sheet-header .advanced-interface-card-subtitle input:enabled:is(:hover, :focus) {
+  border-color: var(--dnd5e-color-gold);
+  box-shadow: 0 0 6px var(--dnd5e-color-gold);
+}
+
+.advanced-interface-card-sheet.card-config .sheet-header .advanced-interface-card-subtitle input:disabled {
+  border-color: transparent;
+  background: transparent;
+}
+
+.advanced-interface-card-sheet.card-config .sheet-header .advanced-interface-card-subtitle input:disabled::placeholder {
+  color: transparent;
+}
+
+.advanced-interface-card-sheet .cards-header {
+  padding: 6px 0;
+  border-bottom: var(--dnd5e-border-gold);
+  color: var(--color-text-secondary);
+  font-family: var(--dnd5e-font-roboto-slab);
+  font-size: var(--font-size-12);
+  font-weight: bold;
+}
+
+.advanced-interface-card-sheet:not(.deck) ol[data-cards] > li[data-card-id] {
+  border-bottom: 1px solid var(--color-border-light-tertiary);
+}
+
+.advanced-interface-card-sheet:not(.deck) ol[data-cards] > li[data-card-id]:hover {
+  background: var(--dnd5e-background-5);
+}
+
+.advanced-interface-card-sheet.deck .tab.cards {
+  gap: 8px;
+  min-height: 0;
+  padding-bottom: 58px;
+  padding-right: 1px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.advanced-interface-card-sheet.deck .window-content {
+  position: relative;
+}
+
+.advanced-interface-card-sheet.deck .filter-element search .controls {
+  flex: 0 1 auto;
+}
+
+.advanced-interface-card-sheet.deck [data-advanced-interface-option] > label {
+  align-self: flex-end;
+}
+
+.advanced-interface-card-sheet.deck .advanced-interface-deck-list,
+.advanced-interface-card-sheet.deck .advanced-interface-deck-list > .items-section {
+  flex: 0 0 auto;
+}
+
+.advanced-interface-card-sheet.deck .advanced-interface-deck-list .items-header {
+  flex: none;
+  position: relative;
+}
+
+.advanced-interface-card-sheet.deck .advanced-interface-deck-sort {
+  position: static;
+  width: 32px;
+  height: auto;
+  color: inherit;
+}
+
+.advanced-interface-card-sheet .window-content > hr.ampersand {
+  flex: none;
+}
+
+.advanced-interface-card-sheet.deck .advanced-interface-deck-list ol[data-cards] {
+  height: auto;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+}
+
+.advanced-interface-card-sheet.deck .advanced-interface-deck-list ol[data-cards] > li.item {
+  display: block;
+  height: auto;
+  border-bottom: var(--dnd5e-border-dotted);
+}
+
+.advanced-interface-card-sheet.deck .advanced-interface-deck-list ol[data-cards] > li.item[hidden] {
+  display: none;
+}
+
+.advanced-interface-card-sheet.deck .advanced-interface-deck-list ol[data-cards] > li.item:last-child {
+  border-bottom: 0;
+}
+
+.advanced-interface-card-sheet.deck .advanced-interface-deck-list .item-name {
+  min-width: 0;
+}
+
+.advanced-interface-card-sheet.deck .advanced-interface-deck-list .item-image {
+  height: auto;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.advanced-interface-card-sheet.deck .advanced-interface-deck-list .item-image img.face {
+  width: 100%;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  object-fit: contain;
+}
+
+:is(#tooltip, .locked-tooltip).document-tooltip .header img.advanced-interface-card-preview {
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  object-fit: contain;
+}
+
+.advanced-interface-card-sheet.deck .advanced-interface-deck-list .effect-controls {
+  flex: 0 0 auto;
+  width: auto;
+}
+
+.advanced-interface-card-sheet.deck footer[data-application-part="footer"] {
+  position: absolute;
+  inset: auto 16px 16px auto;
+  width: auto;
+  justify-content: flex-end;
+}
+
+.advanced-interface-card-sheet.deck footer[data-application-part="footer"] > button {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+}
+
+.advanced-interface-card-sheet.deck footer[data-application-part="footer"] > button > span {
+  display: none;
+}
+
+.advanced-interface-card-sheet.deck .window-content:not(:has(> .tab.cards.active)) > footer[data-application-part="footer"] {
+  display: none;
+}
+
+.advanced-interface-card-sheet:is(.card-config, .cards-config) .sheet-tabs > [data-tab] > i {
+  display: none;
+}
+
+.advanced-interface-card-sheet.card-config fieldset[data-advanced-interface-card-details] {
+  padding: 8px;
+}
+
+.advanced-interface-card-sheet.card-config [data-advanced-interface-card-attributes] > .form-fields > .form-group {
+  min-width: 0;
+}
+
+.advanced-interface-card-sheet.card-config [data-advanced-interface-card-attributes] > .form-fields > .form-group:has([name="value"]) {
+  flex: 0.5 1 0;
+}
+
+.advanced-interface-card-sheet.card-config :is(.tab.faces, .faces-list) {
+  height: auto;
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+:is(.card-config, .cards-config) .advanced-interface-description-block {
+  padding: 8px;
+  font-family: var(--dnd5e-font-roboto-condensed, var(--font-primary));
+}
+
+:is(.card-config, .cards-config) .advanced-interface-description-block > .header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 14px;
+  border: 0;
+  background: none;
+  color: var(--color-text-primary);
+}
+
+:is(.card-config, .cards-config) .advanced-interface-description-block > .header > span {
+  flex: 1;
+  text-align: center;
+  font-family: var(--dnd5e-font-roboto-slab, var(--font-primary));
+  font-weight: bold;
+  font-size: var(--font-size-14);
+}
+
+:is(.card-config, .cards-config) .advanced-interface-description-block > .header > button {
+  flex: none;
+  width: auto;
+}
+
+:is(.card-config, .cards-config) .advanced-interface-description-block prose-mirror > button.toggle {
+  display: none;
+}
+
+:is(.card-config, .cards-config) .advanced-interface-description-block.empty:not(:has(prose-mirror[open])) > .form-fields {
+  display: none;
+}
+
+:is(.card-config, .cards-config) .advanced-interface-description-block prose-mirror.inactive {
+  height: auto;
+  min-height: 2rem;
+  max-height: none;
+  overflow: visible;
+  padding: 0 6px;
+  border: 0;
+}
+
+:is(.card-config, .cards-config) .advanced-interface-description-block prose-mirror.inactive > .editor-content {
+  position: static;
+  overflow: visible;
+}
+
+:is(.card-config, .cards-config) .advanced-interface-description-block:has(prose-mirror[open]) {
+  display: flex;
+  flex-direction: column;
+  min-height: 16rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+:is(.card-config, .cards-config) .advanced-interface-description-block:has(prose-mirror[open]) > .header {
+  display: none;
+}
+
+:is(.card-config, .cards-config) .advanced-interface-description-block:has(prose-mirror[open]) > .form-fields,
+:is(.card-config, .cards-config) .advanced-interface-description-block prose-mirror[open] {
+  flex: 1;
+}
+
+:is(.card-config, .cards-config) .advanced-interface-description-block:has(prose-mirror[open]) > .form-fields {
+  align-items: stretch;
+}
+
+:is(.card-config, .cards-config) .advanced-interface-description-block prose-mirror[open] {
+  height: auto;
+}
+
+:is(.card-config, .cards-config) .advanced-interface-card-description-tab.active,
+:is(.card-config, .cards-config) .advanced-interface-card-description-tab .advanced-interface-description-block:has(prose-mirror[open]) {
+  flex: 1;
+  min-height: 0;
+}
+
+:is(.card-config, .cards-config) .advanced-interface-card-description-tab {
+  overflow-y: auto;
+}
+
+.advanced-interface-card-sheet:is(.card-config, .cards-config) .tab.advanced-interface-card-editing.active {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  margin-inline: -12px;
+  padding: 6px 0;
+  overflow: hidden;
+}
+
+.advanced-interface-card-sheet:is(.card-config, .cards-config) .tab.advanced-interface-card-editing > :not(.advanced-interface-card-editor) {
+  display: none;
+}
+
+.advanced-interface-card-sheet:is(.card-config, .cards-config) .advanced-interface-card-editor {
+  flex: 1;
+  overflow: hidden;
+}
+
+.advanced-interface-card-sheet:is(.card-config, .cards-config) .advanced-interface-card-editor menu {
+  border-radius: 0;
+}
+
+.advanced-interface-card-sheet:is(.card-config, .cards-config) .advanced-interface-card-editor .editor-container {
+  overflow: hidden auto;
+  margin-left: 16px;
+  scrollbar-gutter: stable;
+}
+
+.advanced-interface-card-sheet:is(.card-config, .cards-config) .advanced-interface-card-editor .editor-content {
+  position: unset;
+  min-height: 300px;
+  padding: 0;
+}
+
+.advanced-interface-card-sheet.card-config .advanced-interface-card-editor code-mirror,
+.advanced-interface-card-sheet.card-config .advanced-interface-card-editor > textarea {
+  min-height: 300px;
+}
+
+.advanced-interface-card-sheet.card-config .advanced-interface-card-editor code-mirror {
+  display: flex;
+  flex-direction: column;
+}
+
+.advanced-interface-card-sheet.card-config .advanced-interface-card-editor code-mirror .cm-editor {
+  overflow: auto;
+}
+
+.advanced-interface-card-sheet.card-config .advanced-interface-card-editor code-mirror .cm-scroller {
+  position: relative;
+}
+
 .cards-config.deck .tab.cards > :is(.cards-header, ol[data-cards]) {
-  min-width: 686px;
+  min-width: 430px;
 }
 
 .cards-config:is(.hand, .pile) .window-content > div > :is(.cards-header, ol[data-cards]) {
-  min-width: 614px;
+  min-width: 430px;
 }
 
 .cards-config:is(.deck, .hand, .pile) :is(.cards-header, ol[data-cards] > li[data-card-id]) {
@@ -46,8 +506,8 @@
 
 .cards-config:is(.deck, .hand, .pile) :is(.cards-header, ol[data-cards] > li[data-card-id])
   > :is(.sort-mode, .face, .type, .suit, .value, .drawn, .faces, .controls) {
-  flex: 0 0 64px;
-  width: 64px;
+  flex: 0 0 52px;
+  width: 52px;
   min-width: 0;
   padding-right: 0;
   text-align: center;
@@ -61,8 +521,8 @@
 }
 
 .cards-config:is(.deck, .hand, .pile) :is(.cards-header, ol[data-cards] > li[data-card-id]) > .name {
-  flex: 0 0 172px;
-  width: 172px;
+  flex: 1 1 90px;
+  width: auto;
   min-width: 0;
   margin-left: 0;
   text-align: left;
@@ -75,15 +535,44 @@
 }
 
 .cards-config:is(.hand, .pile) :is(.cards-header, ol[data-cards] > li[data-card-id]) > .name {
-  flex: 1 1 172px;
+  flex: 1 1 90px;
 }
 
 .cards-config:is(.hand, .pile) ol[data-cards] > li[data-card-id]:not(:has(> .type)) > .faces {
-  margin-left: 216px;
+  margin-left: 164px;
+}
+
+.cards-config:is(.deck, .hand, .pile) :is(.cards-header, ol[data-cards] > li[data-card-id]) > :is(.sort-mode, .face, .value, .faces) {
+  flex-basis: 40px;
+  width: 40px;
+}
+
+.cards-config.deck :is(.cards-header, ol[data-cards] > li[data-card-id]) > .controls {
+  display: flex;
+  flex: 0 0 96px;
+  width: 96px;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
 }
 
 .cards-config ol[data-cards] > li[data-card-id] {
   position: relative;
+}
+
+.cards-config.deck ol[data-cards] > li[data-card-id] {
+  cursor: pointer;
+}
+
+.cards-config.deck :is(.advanced-interface-card-direction, .advanced-interface-recall-card) {
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .cards-config ol[data-cards] > li[data-card-id] > .advanced-interface-preview-card {
@@ -182,6 +671,11 @@
   color: var(--color-text-primary);
   box-shadow: none;
   font-size: var(--font-size-16);
+}
+
+.advanced-interface-card-hud button:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
 .advanced-interface-card-hud input:is(:hover, :focus) {
@@ -1052,7 +1546,6 @@ body.detached .advanced-interface-matched-popout:has(> .advanced-interface-panel
   min-width: 0;
   height: auto;
   aspect-ratio: 1;
-  border: 1px solid transparent;
 }
 
 .sidebar-tab:not(:where(.compendium-directory)) #hotbar.advanced-interface-hotbar #action-bar .slot,
