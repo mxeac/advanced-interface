@@ -19,6 +19,7 @@ const DISPLAY_LAYERS = {drawings: "DrawingsLayer", walls: "WallsLayer", lighting
 const NOTES_SETTING = ["core", "notesDisplayToggle"];
 
 function isLayerDisplayed(name) {
+  if (name === "advancedCards") return game.modules.get("advanced-cards")?.api?.cards?.isLayerDisplayed() ?? false;
   if (name === "notes") return game.settings.get(...NOTES_SETTING);
   return !!game.settings.get(MODULE_ID, "layerDisplay")[name];
 }
@@ -51,7 +52,11 @@ function syncLayerPips(element) {
 
 async function toggleLayerDisplay(name) {
   const on = !isLayerDisplayed(name);
-  if (name === "notes") await game.settings.set(...NOTES_SETTING, on);
+  if (name === "advancedCards") {
+    const cards = game.modules.get("advanced-cards")?.api?.cards;
+    if (!cards) throw new Error("Advanced Cards is not available.");
+    await cards.setLayerDisplayed(on);
+  } else if (name === "notes") await game.settings.set(...NOTES_SETTING, on);
   else await game.settings.set(MODULE_ID, "layerDisplay", {...game.settings.get(MODULE_ID, "layerDisplay"), [name]: on});
   applyLayerDisplay();
   if (ui.controls.element) syncLayerPips(ui.controls.element);

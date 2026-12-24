@@ -8,8 +8,6 @@ const NAME_LABELS = [
   ".group-header > .label", ".combatant-name", ".playlist-name", ".sound-name", ".player-name",
   ".compendium-name strong", ".compendium-footer .source", ".advanced-interface-scene-level > .ellipsis"
 ].join(", ");
-const CARD_LABELS = ":is(.cards-header, ol[data-cards] > li[data-card-id])"
-  + " > :is(.name, .type, .suit, .value, span.drawn, span.faces)";
 const tooltipPanels = new WeakSet();
 const generatedTooltips = new WeakMap();
 
@@ -210,7 +208,6 @@ export function registerInterfaceComponents() {
   Hooks.on("renderAbstractSidebarTab", (app, element) => {
     if (isManagedSidebarTab(app)) enableTruncatedTooltips(element, NAME_LABELS);
   });
-  Hooks.on("renderCardsConfig", (_app, element) => enableTruncatedTooltips(element, CARD_LABELS));
   Hooks.once("ready", () => {
     const setAnchor = game.tooltip._setAnchor;
     // Tooltips open below their element, flipping above when there is no room below.

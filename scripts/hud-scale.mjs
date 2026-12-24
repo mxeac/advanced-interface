@@ -85,7 +85,7 @@ export function syncHUDScale() {
     element.style.setProperty("--advanced-interface-hud-height", `${bounds.height / scale}px`);
   }
   if ( (fixed || wasFixed) && canvas.tokens?.hud?.object ) syncTokenHUDBars();
-  canvas.advancedCards?.positionHUD();
+  Hooks.callAll("advancedInterfaceHUDScaleChanged");
 }
 
 export function registerHUDScale() {

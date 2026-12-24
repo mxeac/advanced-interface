@@ -1,6 +1,6 @@
 # Advanced Interface
 
-Reworks Foundry Virtual Tabletop's sidebar, canvas controls, card tools, and supporting interface for the dnd5e system.
+Reworks Foundry Virtual Tabletop's sidebar, canvas controls, and supporting interface for the dnd5e system.
 
 ## Requirements
 
@@ -53,26 +53,9 @@ The module adds focused controls for commonly used interface tasks:
 
 Notification pips can be configured to pulse for a custom duration.
 
-### Playing Cards
+### Advanced Cards Integration
 
-Truncated text shows its full contents in a tooltip. In dnd5e, the deck's Cards tab supports searching, image previews on hover, expandable card attributes, and editing through row controls or the right-click menu. Direction controls animate cards between forward and reverse. Drawn cards have a recall button. Deck actions and card creation are available at the bottom of the Cards tab.
-
-- Set the available card types and suits in each deck's Details tab. Card type selections are stored as module flags, separate from Foundry's document types.
-- Card sheets have a play/edit toggle and save changes automatically. The card header includes an optional Title separate from the card's main name. Click their front image to preview it in play mode or choose an image in edit mode. Their Description tab includes unidentified and chat descriptions; the Front tab provides forward and reverse descriptions, and the Back tab has a back description. Card and deck descriptions use a feather button to open an item-style editor, then save to return to the sheet.
-- Card stacks use the same play/edit toggle and automatic saving. Click a stack's image to preview it in play mode or choose an image in edit mode. A deck's image is also its shared card-back image, including for cards drawn into a hand or pile.
-- The GM can mark cards unidentified and set an unidentified name. For players and chat, unidentified cards show only their unidentified description; this controls presentation, not access to underlying document data.
-- Shuffling a deck randomizes each available card's forward or reversed direction. Deck and canvas direction changes stay synchronized, while sideways canvas rotations remain independent. The canvas card HUD can post the appropriate front or back description to chat; sideways cards and empty descriptions have a disabled information button.
-- Deck, hand, pile, and card windows use the dnd5e visual theme when that system is active.
-- In dnd5e, card windows use the item sheet's width and size their height to the active tab.
-- Use the dnd5e-style deal dialog with top, bottom, and random draw modes.
-- Configure Player Hand shortcuts from player cards, including floating cards.
-- Place individual cards on the active canvas.
-- Flip, rotate, reverse, lock, hide, recall, and remove canvas cards.
-- Lay out a grid, triangle, or circle of cards from a source stack.
-- Assign a scene's default destination pile for canvas cards.
-- Use an **Allocate Card** region behavior to route placed cards to a specific pile.
-
-Canvas cards use their own dimensions when set, otherwise their source deck's defaults (or their current stack's defaults when they have no source deck). They preserve image proportions and animate face changes and rotations while retaining their selection and HUD controls.
+Playing-card sheets, canvas cards, dealing tools, and player-hand features are provided by the separate **Advanced Cards** module. When both modules are enabled, Advanced Interface supplies optional player-panel shortcuts, layer visibility controls, and matching colors, snapping, and HUD sizing. Neither module requires the other.
 
 ### Canvas and Scene Controls
 
@@ -133,4 +116,4 @@ The following settings are stored per client or per user, depending on the setti
 
 ## Permissions
 
-Most interface, layout, and visual settings apply only to the current client or user. Users must still have the normal Foundry ownership and permissions required to edit documents, cards, tokens, scenes, region behaviors, and other world data. Canvas card operations and deck recall require an active GM; scene-wide card layouts require GM access.
+Most interface, layout, and visual settings apply only to the current client or user. Users must still have the normal Foundry ownership and permissions required to edit documents, cards, tokens, scenes, region behaviors, and other world data.

@@ -2,25 +2,22 @@
 import {registerUtilityPanels} from "./utility-panels.mjs";
 import {registerChatLog} from "./chat.mjs";
 import {registerCardMenus} from "./card-menus.mjs";
-import {registerCards} from "./cards.mjs";
-import {registerCardCanvas} from "./card-canvas.mjs";
-import {registerCardTools} from "./card-tools.mjs";
 import {registerColorSettings} from "./color-settings.mjs";
 import "./combat.mjs";
 import "./directories.mjs";
-import {registerInterfaceComponents} from "./interface-components.mjs";
+import {decorateIconButtons, registerInterfaceComponents} from "./interface-components.mjs";
 import {registerMacroApps} from "./macros.mjs";
 import {registerPipSettings} from "./pip-settings.mjs";
 import {patchPlaylistTimestamps} from "./playlists.mjs";
 import {patchPopoutClose} from "./popouts.mjs";
 import {registerSceneControlTools} from "./scene-controls.mjs";
-import {registerGridSnapping} from "./grid-snapping.mjs";
+import {registerGridSnapping, snapCanvasPoint} from "./grid-snapping.mjs";
 import {registerSceneDocument} from "./scenes.mjs";
 import "./scrollbars.mjs";
 import {registerSettingsMenu} from "./settings-panel.mjs";
 import {AdvancedSidebar} from "./sidebar.mjs";
 import {trackDirectoryDragData} from "./directory-drop-indicators.mjs";
-import {registerTokenEffects} from "./token-effects.mjs";
+import {getHighlightWidth, registerTokenEffects} from "./token-effects.mjs";
 import {registerHUDScale, syncHUDScale, stopFixedCanvasControls} from "./hud-scale.mjs";
 import {onRenderPlaceableHUDButtons, refreshTokenHUDBarBackgrounds, registerHUDAutoClose, syncTokenHUDBars}
   from "./token-hud.mjs";
@@ -28,7 +25,7 @@ import {onRenderNavigationDirectory, refreshActorDirectories, refreshActorNaviga
   onRenderTokenNavigationHUD, onTokenNavigationChange, clearTokenNavigation} from "./actor-navigation.mjs";
 import {onRenderSidebarScrolling, onCloseSidebarScrolling} from "./sidebar-scrolling.mjs";
 import {registerDoorButtons} from "./door-buttons.mjs";
-import {MODULE_ID, syncDirectoryVisibility} from "./helper.mjs";
+import {MODULE_ID, getConfiguredColor, syncDirectoryVisibility} from "./helper.mjs";
 
 Hooks.once("diceSoNiceInit", dice3d => {
   const computeDimensions = dice3d._computeDimensions;
@@ -48,9 +45,6 @@ Hooks.once("init", () => {
   // Core registers its settings after init, so this becomes the uiConfig default and the UI Configuration reset value.
   foundry.applications.settings.menus.UIConfig.schema.fields.chatNotifications.initial = "pip";
   registerCardMenus();
-  registerCards();
-  registerCardCanvas();
-  registerCardTools();
   registerColorSettings();
   registerPipSettings();
   registerTokenEffects();
@@ -64,6 +58,11 @@ Hooks.once("init", () => {
   registerUtilityPanels(AdvancedSidebar);
   registerSceneDocument();
   registerSettings();
+  const api = game.modules.get(MODULE_ID).api ??= {};
+  api.interface = {
+    decorateIconButtons, getConfiguredColor, getHighlightWidth, snapCanvasPoint,
+    isHUDSizeFixed: () => game.settings.get(MODULE_ID, "fixedHUDSize")
+  };
   trackDirectoryDragData(document);
   CONFIG.ui.sidebar = AdvancedSidebar;
   CONFIG.ui.placeables = class AdvancedPlaceableDirectory extends CONFIG.ui.placeables {
